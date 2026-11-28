@@ -86,3 +86,38 @@
 .cb .d-item b{font-size:16px;color:#f1f5fb}
 .cb .d-item small{color:var(--cb-mut);font-size:13px}
 .cb .d-item.sel{border-color:var(--cb-gold);background:rgba(234,179,8,.12)}
+
+/* ===== Botones rápidos: Todo en efectivo / Todo transferencia ===== */
+.cb-quick button{
+  transition:background .15s,border-color .15s,transform .1s,box-shadow .15s;
+}
+.cb-quick button .cb-i{transition:color .15s}
+
+/* Hover (solo dispositivos con ratón, para que no se quede "pegado" en el móvil) */
+@media (hover:hover){
+  .cb-quick button:hover{
+    background:rgba(234,179,8,.12);
+    border-color:var(--cb-gold);
+  }
+}
+
+/* Al presionar */
+.cb-quick button:active{
+  transform:scale(.95);
+  background:rgba(234,179,8,.25);
+  border-color:var(--cb-gold);
+}
+
+/* Teclado / accesibilidad */
+.cb-quick button:focus-visible{
+  outline:2px solid var(--cb-gold);
+  outline-offset:2px;
+}
+
+/* Estado activo (el que quedó seleccionado) */
+.cb-quick button.sel{
+  background:var(--cb-gold);
+  color:#1a1300;
+  border-color:var(--cb-gold);
+  box-shadow:0 0 0 3px rgba(234,179,8,.25);
+}

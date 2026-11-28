@@ -150,3 +150,45 @@
 .dd-brk span{font-size:14px;color:var(--dd-mut)}
 .dd-brk .dd-in{width:118px}
 #ddChgAmt{display:block;font-size:12px;color:var(--dd-mut);text-align:center;font-variant-numeric:tabular-nums}
+
+/* ===== Botones rápidos: Todo en efectivo / Todo transferencia ===== */
+.dd-quick button{
+  transition:background .15s,border-color .15s,transform .1s,box-shadow .15s;
+}
+@media (hover:hover){
+  .dd-quick button:hover{
+    background:rgba(234,179,8,.12);
+    border-color:var(--dd-gold);
+  }
+}
+.dd-quick button:active{
+  transform:scale(.95);
+  background:rgba(234,179,8,.25);
+  border-color:var(--dd-gold);
+}
+.dd-quick button:focus-visible{
+  outline:2px solid var(--dd-gold);
+  outline-offset:2px;
+}
+.dd-quick button.sel{
+  background:var(--dd-gold);
+  color:#1a1300;
+  border-color:var(--dd-gold);
+  box-shadow:0 0 0 3px rgba(234,179,8,.25);
+}
+
+/* ===== Feedback al presionar en el resto de botones ===== */
+.dd-seg button,.dd-chips button,.dd-btn-det,.dd-btn-ab,.dd-btn-full,.dd-cta{
+  transition:transform .1s,filter .15s,background .15s;
+}
+.dd-seg button:active,.dd-chips button:active,.dd-btn-det:active,
+.dd-btn-ab:active,.dd-btn-full:active,.dd-cta:active{
+  transform:scale(.96);
+  filter:brightness(1.15);
+}
+@media (hover:hover){
+  .dd-seg button:not(.sel):hover,.dd-chips button:not(.on):hover,.dd-btn-det:hover{
+    border-color:var(--dd-gold);
+  }
+  .dd-btn-full:hover,.dd-cta:not([disabled]):hover{filter:brightness(1.1)}
+}
