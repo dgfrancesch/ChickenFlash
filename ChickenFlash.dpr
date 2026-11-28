@@ -30,7 +30,9 @@ uses
   fDeudas in 'Source\Presentation\fDeudas.pas' {Form11: TWebForm} {*.html},
   uDeudasService in 'Source\Domain\Services\uDeudasService.pas',
   fReportes in 'Source\Presentation\fReportes.pas' {Form12: TWebForm} {*.html},
-  uReportesService in 'Source\Domain\Services\uReportesService.pas';
+  uReportesService in 'Source\Domain\Services\uReportesService.pas',
+  fCaja in 'Source\Presentation\fCaja.pas' {Form13: TWebForm} {*.html},
+  uCajaService in 'Source\Domain\Services\uCajaService.pas';
 
 {$R *.res}
 

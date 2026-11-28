@@ -150,6 +150,74 @@ begin
   Escribir('conteo_c', C);
   Escribir('conteo_v', V);
 end;
+{ ---------- contexto (cuando se viene de Caja) ---------- }
+
+// Si Caja dejó contexto, se agrega una barra fija con el total contado y el botón "Usar"
+procedure PrepararContexto;
+begin
+  asm
+    var ctx = null;
+    try {
+      var raw = sessionStorage.getItem('cf_conteo_ctx');
+      ctx = raw ? JSON.parse(raw) : null;
+    } catch (e) { ctx = null; }
+    if (ctx && (Date.now() - Number(ctx.t || 0)) > 1800000) { ctx = null; }
+    window.CVCtx = ctx;
+    var old = document.getElementById('cvUse');
+    if (old) { old.remove(); }
+    if (ctx) {
+      var tt = document.getElementById('cvTotal');
+      var hero = tt && tt.closest ? tt.closest('.cv-hero') : null;
+      var cont = document.getElementById('cvRoot');
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'cvUse';
+      btn.className = 'cv-use';
+      btn.setAttribute('data-cv', 'usar');
+      btn.innerHTML = '<svg class="cv-i" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg><span id="cvUseTxt"></span>';
+      if (hero && hero.parentNode) { hero.parentNode.insertBefore(btn, hero.nextSibling); }
+      else if (cont) { cont.insertBefore(btn, cont.firstChild); }
+      var sm = document.querySelector('.cv-who small');
+      if (sm) { sm.textContent = 'Chicken Flash \u00b7 ' + (ctx.origen === 'cierre' ? 'Arqueo de cierre' : 'Fondo de apertura'); }
+      window.addEventListener('hashchange', function () {
+        try { sessionStorage.removeItem('cf_conteo_ctx'); } catch (e) { }
+      }, { once: true });
+    }
+  end;
+end;
+
+procedure ActualizarContexto(Total: Double);
+begin
+  asm
+    var c = window.CVCtx, t = document.getElementById('cvUseTxt');
+    if (c && t) {
+      var s = String(Math.round(Total * 100) / 100).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+      t.textContent = 'Usar ' + s + ' CUP en ' + (c.origen === 'cierre' ? 'cierre de caja' : 'apertura de caja');
+    }
+  end;
+end;
+
+// Deja el total para Caja y vuelve a ella
+procedure UsarTotal;
+var
+  i: Integer;
+  Total: Double;
+begin
+  Total := 0;
+  for i := 0 to N_DEN - 1 do
+    if GVis[i] then
+      Total := Total + DENOMS[i] * GCant[i];
+  asm
+    try {
+      sessionStorage.setItem('cf_conteo_total', String(Total));
+      sessionStorage.setItem('cf_conteo_origen', window.CVCtx ? window.CVCtx.origen : 'cierre');
+    } catch (e) { }
+  end;
+  if window.history.length > 1 then
+    window.history.back
+  else
+    window.location.hash := '/caja';
+end;
 
 { ---------- pintar ---------- }
 
@@ -171,6 +239,7 @@ begin
     El('cvCant').innerHTML := '1 billete en caja'
   else
     El('cvCant').innerHTML := IntToStr(Cant) + ' billetes en caja';
+ActualizarContexto(Total);
 end;
 
 procedure PintarChips;
@@ -273,6 +342,8 @@ begin
     else
       window.location.hash := '/vender';
   end
+  else if Acc = 'usar' then
+    UsarTotal
   else if Acc = 'denoms' then
   begin
     asm
@@ -357,7 +428,7 @@ procedure TForm10.WebFormCreate(Sender: TObject);
 begin
   TNavegacion.Registrar(Self);
   TShell.Activar('mas');                 // marca "Más" en el menú inferior
-
+    PrepararContexto;
   CargarEstado;
   PintarChips;
   PintarBilletes;

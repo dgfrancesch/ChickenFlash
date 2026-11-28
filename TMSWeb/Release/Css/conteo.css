@@ -59,3 +59,8 @@
 .cv-bill-sub b{color:var(--secondary);font-size:14px}
 .cv-bill-sub b.zero{color:var(--outline);font-weight:600}
 .cv-empty{padding:28px 16px;text-align:center;color:var(--outline);background:var(--surface-container);border:1px dashed var(--outline-variant);border-radius:16px}
+/* ===== botón "usar este total" (cuando se viene de Caja) ===== */
+.cv-use{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:46px;border-radius:14px;
+  background:var(--secondary);color:var(--on-secondary);font:800 14px var(--font-body)}
+.cv-use .cv-i{width:17px;height:17px}
+.cv-use:active{transform:scale(.99)}

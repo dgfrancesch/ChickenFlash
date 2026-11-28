@@ -21,7 +21,7 @@ implementation
 
 uses
   uShell, uAjustes, fDashboard, fInventory, fAddProduct, fSecciones, fCobrar,
-  fTasas, fAjustes, fHistorial, fConteo, fDeudas,fReportes;
+  fTasas, fAjustes, fHistorial, fConteo, fDeudas,fReportes,fCaja;
 
 function ClasePorRuta(const ARuta: string): TWebFormClass;
 begin
@@ -47,6 +47,8 @@ begin
     Result := TForm11
       else if ARuta = 'reportes' then
     Result := TForm12
+      else if ARuta = 'caja' then
+    Result := TForm13
   else
     Result := nil;
 end;

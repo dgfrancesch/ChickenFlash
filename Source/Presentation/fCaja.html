@@ -1,0 +1,175 @@
+<html>
+  <head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-type" content="text/html; charset=utf-8" />
+    <title>Caja Chicken Flash</title>
+    <style>
+    </style>
+  </head>
+  <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="cj-warn" viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.6L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.6a2 2 0 00-3.4 0z"/></symbol>
+  <symbol id="cj-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></symbol>
+  <symbol id="cj-csv" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></symbol>
+  <symbol id="cj-check" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></symbol>
+</svg>
+
+<div class="cj" id="cj">
+ <div class="cj-box">
+  <header class="cj-top">
+    <div class="cj-av" id="lblInicial">J</div>
+    <div class="cj-who"><b>Caja</b><small>Chicken Flash &middot; Control de caja</small></div>
+    <span class="cj-net" id="cjNet">En l&iacute;nea</span>
+  </header>
+
+  <div class="cj-alert err" id="cjErr" hidden>
+    <svg class="cj-i"><use href="#cj-warn"/></svg><span id="cjErrTxt"></span>
+  </div>
+
+  <div class="cj-seg" id="cjTabs">
+    <button type="button" class="on" data-t="caja"><span class="cj-dot closed" id="cjTabDot"></span><span id="cjTabLbl">Caja cerrada</span></button>
+    <button type="button" data-t="hist">Historial</button>
+  </div>
+
+  <div class="cj-col" id="cjTabCaja">
+
+    <!-- CAJA ABIERTA -->
+    <div class="cj-col" id="cjAbierta" hidden>
+      <div class="cj-alert" id="cjOver15" hidden>
+        <svg class="cj-i"><use href="#cj-warn"/></svg><span>La caja lleva m&aacute;s de 15 h abierta, recuerda cerrarla.</span>
+      </div>
+
+      <section class="cj-banner">
+        <div class="cj-bl"><small id="cjSince"></small><b id="cjVentas">0 CUP</b></div>
+        <div class="cj-br"><b id="cjNVentas">0 ventas</b><span>Incluye deudas</span></div>
+      </section>
+
+      <section class="cj-card">
+        <div class="cj-head"><h2>Desglose</h2><span>Cobros del turno</span></div>
+        <div class="cj-lines">
+          <div class="cj-line"><span>Fondo inicial</span><b id="cjFondoL">0 CUP</b></div>
+          <div class="cj-line"><span>Efectivo CUP (ventas + deudas)</span><b id="cjEfe">0 CUP</b></div>
+          <div class="cj-line"><span>Transferencia</span><b id="cjTrf">0 CUP</b></div>
+          <div class="cj-line"><span>Divisas (equivalente)</span><b id="cjDiv">0 CUP</b></div>
+          <div class="cj-line sub" id="cjDivSub" hidden><span id="cjDivSubL"></span><span>al cambio de cada venta</span></div>
+          <div class="cj-line"><span>Entradas manuales</span><b id="cjIn">+0 CUP</b></div>
+          <div class="cj-line"><span>Salidas manuales</span><b id="cjOut">&minus;0 CUP</b></div>
+          <div class="cj-line tot"><span>Efectivo esperado en caja</span><b id="cjEsp">0 CUP</b></div>
+        </div>
+      </section>
+
+      <button type="button" class="cj-red" id="cjGoClose"><svg class="cj-i"><use href="#cj-lock"/></svg>Cerrar caja</button>
+
+      <section class="cj-card">
+        <div class="cj-head"><h2>Movimientos</h2><span id="cjMovCnt">0 registros</span></div>
+        <div class="cj-btnrow">
+          <button type="button" class="cj-bin" id="cjAddIn">+ Entrada</button>
+          <button type="button" class="cj-bout" id="cjAddOut">&minus; Salida</button>
+        </div>
+        <div class="cj-mform" id="cjMovForm" hidden>
+         <input type="number" inputmode="decimal" step="any" min="0" class="cj-inp" id="cjMovMonto" placeholder="Monto en CUP">
+          <input type="text" class="cj-inp" id="cjMovMotivo" placeholder="Motivo">
+          <div class="cj-btnrow">
+            <button type="button" class="cj-sec" id="cjMovCancel" style="flex:1">Cancelar</button>
+            <button type="button" class="cj-gold" id="cjMovSave" style="flex:1;height:36px">Guardar</button>
+          </div>
+        </div>
+        <div class="cj-movs" id="cjMovList"></div>
+      </section>
+
+      <section class="cj-card">
+        <div class="cj-head">
+          <h2>Vista previa IPVE</h2>
+          <div class="cj-mini" id="cjIpveTabs">
+            <button type="button" class="on" data-f="vendidos">Vendidos</button>
+            <button type="button" data-f="todos">Todos</button>
+          </div>
+        </div>
+        <div class="cj-k3">
+          <div><small>Vendido</small><b class="g" id="cjKVen">0</b></div>
+          <div><small>Neto T</small><b class="ok" id="cjKNeto">0</b></div>
+          <div><small>TIM final</small><b class="t" id="cjKTim">0</b></div>
+        </div>
+        <div class="cj-ipve" id="cjIpveList"></div>
+      </section>
+    </div>
+
+    <!-- PROCESO DE CIERRE -->
+    <div class="cj-col" id="cjCerrar" hidden>
+      <section class="cj-card">
+        <div class="cj-head">
+          <h2>Resumen de cierre</h2>
+          <button type="button" class="cj-sec" id="cjBackOpen" style="height:28px;padding:0 10px">Volver</button>
+        </div>
+        <div class="cj-lines">
+          <div class="cj-line"><span id="cjCVentasL">Ventas del turno</span><b id="cjCVentas">0 CUP</b></div>
+          <div class="cj-line"><span>Efectivo CUP</span><b id="cjCEfe">0 CUP</b></div>
+          <div class="cj-line"><span>Transferencia</span><b id="cjCTrf">0 CUP</b></div>
+          <div class="cj-line"><span>Divisas (USD, EUR, MLC)</span><b id="cjCDiv">0 CUP</b></div>
+          <div class="cj-line tot"><span>Efectivo esperado</span><b id="cjCExp">0 CUP</b></div>
+        </div>
+      </section>
+
+      <section class="cj-card">
+        <div class="cj-head">
+          <h2>Efectivo contado</h2>
+          <button type="button" class="cj-sec" id="cjCountBtn" style="height:28px;padding:0 10px">Contar billetes</button>
+        </div>
+       <input type="number" inputmode="decimal" step="any" min="0" class="cj-inp" id="cjCounted" placeholder="Total contado CUP">
+        <div class="cj-diff"><span>Diferencia en vivo</span><b id="cjDiff" class="ok">0 CUP (Cuadrada)</b></div>
+        <input type="text" class="cj-inp" id="cjCloseNota" placeholder="Nota de cierre (obligatoria si hay diferencia)">
+        <div class="cj-alert err" id="cjCloseErr" hidden>
+          <svg class="cj-i"><use href="#cj-warn"/></svg><span>Escribe el motivo de la diferencia antes de confirmar.</span>
+        </div>
+        <button type="button" class="cj-gold" id="cjConfirm">Confirmar cierre</button>
+      </section>
+    </div>
+
+    <!-- CAJA CERRADA -->
+    <div class="cj-col" id="cjCerrada" hidden>
+      <section class="cj-card" id="cjLastCard" hidden>
+        <div class="cj-head"><h2>&Uacute;ltima caja cerrada</h2><span id="cjLastTime"></span></div>
+        <div class="cj-lines">
+          <div class="cj-line"><span>Total vendido</span><b id="cjLastSales">0 CUP</b></div>
+          <div class="cj-line"><span>Efectivo esperado</span><b id="cjLastExp">0 CUP</b></div>
+          <div class="cj-line"><span>Efectivo contado</span><b id="cjLastCnt">0 CUP</b></div>
+          <div class="cj-line tot"><span>Diferencia</span><b id="cjLastDif">0 CUP</b></div>
+        </div>
+        <div class="cj-why" id="cjLastWhy" hidden></div>
+        <button type="button" class="cj-sec" id="cjLastCsv" style="width:100%;height:40px">
+          <svg class="cj-i" style="width:16px;height:16px"><use href="#cj-csv"/></svg>Descargar Excel
+        </button>
+      </section>
+
+      <section class="cj-card">
+        <div class="cj-head"><h2>Abrir nueva caja</h2><span>Sugerido del &uacute;ltimo cierre</span></div>
+        <div class="cj-inprow">
+         <input type="number" inputmode="decimal" step="any" min="0" class="cj-inp" id="cjOpenFondo" value="0">
+          <button type="button" class="cj-sec" id="cjOpenCount">Contar billetes</button>
+        </div>
+        <input type="text" class="cj-inp" id="cjOpenNota" placeholder="Nota de apertura (opcional)">
+        <button type="button" class="cj-gold" id="cjOpen">Abrir caja</button>
+      </section>
+    </div>
+  </div>
+
+  <!-- HISTORIAL -->
+  <div class="cj-col" id="cjTabHist" hidden>
+    <div class="cj-hist" id="cjHistList"></div>
+    <section class="cj-card" id="cjHistDet" hidden>
+      <div class="cj-head">
+        <h2 id="cjHistTitle">Detalle de cierre</h2>
+        <button type="button" class="cj-sec" id="cjHistCsv" style="height:28px;padding:0 10px">Descargar Excel</button>
+      </div>
+      <div class="cj-lines" id="cjHistLines"></div>
+      <div class="cj-why" id="cjHistWhy" hidden></div>
+    </section>
+  </div>
+ </div>
+
+ <div class="cj-toast" id="cjToast" hidden>
+   <svg class="cj-i"><use href="#cj-check"/></svg><span id="cjToastTxt">Listo</span>
+ </div>
+</div>
+  </body>
+</html>
