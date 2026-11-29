@@ -32,7 +32,8 @@ uses
   fReportes in 'Source\Presentation\fReportes.pas' {Form12: TWebForm} {*.html},
   uReportesService in 'Source\Domain\Services\uReportesService.pas',
   fCaja in 'Source\Presentation\fCaja.pas' {Form13: TWebForm} {*.html},
-  uCajaService in 'Source\Domain\Services\uCajaService.pas';
+  uCajaService in 'Source\Domain\Services\uCajaService.pas',
+  uHistorialService in 'Source\Infraestructure\uHistorialService.pas';
 
 {$R *.res}
 

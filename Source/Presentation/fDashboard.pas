@@ -64,7 +64,7 @@ var
 implementation
 
 uses
-  uShell, uSession, uDom, uVentasService, uNavegacion, uAjustes;
+  uShell, uSession, uDom, uVentasService, uNavegacion, uAjustes,uCajaService;
 
 {$R *.dfm}
 
@@ -124,6 +124,40 @@ begin
   El := Raiz.querySelector(Selector);
   if El <> nil then
     El.textContent := Texto;
+end;
+
+// Ventas del turno, efectivo en caja y aviso de pendientes (viene de caja_estado)
+procedure PintarCajaEstado(const Json: string);
+begin
+  asm
+    var o = null;
+    try { o = JSON.parse(Json); } catch (e) { o = null; }
+    if (o) {
+      var g = function (id) { return document.getElementById(id); };
+      var f = function (x) { return String(Math.round(Number(x) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); };
+      var ab = o.abierta, pe = o.pendientes || {};
+      var v = Number(pe.n_ventas || 0), c = Number(pe.n_cobros || 0);
+      var kv = g('lblVentasHoy'), ke = g('lblEfectivoCaja'), bn = g('dbCaja'), pd = g('dbCajaPend');
+      if (ab) {
+        kv.textContent = f(ab.ventas) + ' CUP';
+        ke.textContent = f(ab.esperado) + ' CUP';
+        ke.style.color = '';
+        if (bn) { bn.hidden = true; }
+      } else {
+        kv.textContent = '0 CUP';
+        ke.textContent = 'Caja cerrada';
+        ke.style.color = 'var(--outline, #93a0b6)';
+        if (bn) { bn.hidden = false; }
+        if (pd) {
+          pd.hidden = (v + c) === 0;
+          var p = [];
+          if (v) { p.push(v + (v === 1 ? ' venta' : ' ventas')); }
+          if (c) { p.push(c + (c === 1 ? ' cobro' : ' cobros')); }
+          g('dbCajaPendTxt').textContent = p.join(' y ') + ((v + c) === 1 ? ' pendiente' : ' pendientes') + ' para abrir caja';
+        }
+      }
+    }
+  end;
 end;
 
 // Pone la foto sobre el ícono; si no carga, se oculta y queda el ícono
@@ -397,12 +431,12 @@ end;
 
 procedure TForm2.CargarVentasHoy;
 var
-  R: TResultadoMonto;
+  R: TResultadoCaja;
 begin
-  R := await(TResultadoMonto, TVentasService.VentasDeHoy);
+    R := await(TResultadoCaja, TCajaService.Estado);
   if TShell.Actual <> Self then Exit;
   if R.Ok then
-    Por('lblVentasHoy').textContent := Miles(R.Valor) + ' CUP';
+    PintarCajaEstado(R.Json);
 end;
 
 function TForm2.IndiceDe(Id: Integer): Integer;

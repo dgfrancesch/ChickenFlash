@@ -60,7 +60,7 @@ var
 implementation
 
 uses
-  uShell, uNavegacion, uTasas, uDeudasService;
+  uShell, uNavegacion, uTasas, uDeudasService,uCajaService;
 
 {$R *.dfm}
 
@@ -160,16 +160,44 @@ begin
   PagarInterno(DeudaId, PagosJson, Cb);
 end;
 
+[async]
+procedure CajaEstadoInterno(Cb: TJSFunction);
+var
+  R: TResultadoCaja;
+  Ok: Boolean;
+  Json: string;
+begin
+  try
+        R := await(TResultadoCaja, TCajaService.Estado);
+    Ok := R.Ok;
+    Json := R.Json;
+  except
+    Ok := False;
+    Json := 'null';
+  end;
+  asm
+    Cb(Ok, Json);
+  end;
+end;
+
+procedure CajaEstadoPuente(Cb: TJSFunction);
+begin
+  CajaEstadoInterno(Cb);
+end;
+
 procedure PonerPuentes;
 var
   FnC: TCargarFn;
   FnP: TPagarFn;
+  FnK: TCargarFn;
 begin
   FnC := @CargarPuente;
   FnP := @PagarPuente;
+  FnK := @CajaEstadoPuente;
   asm
     window.CFDCargar = FnC;
     window.CFDPagar = FnP;
+    window.CFDCaja = FnK;
   end;
 end;
 
@@ -185,6 +213,7 @@ begin
       var g = function (id) { return root.querySelector('[id="' + id + '"]'); };
 
       var DEUDORES = [], filtro = 'saldo', term = '', openId = null;
+             var cajaCerrada = false;
       var det = null, ctx = null, fxC = 'USD', guardando = false, avisoT = 0;
       var chC = 'CUP', man = null, dejar = false;   // vuelto: moneda, reparto a mano, lo deja
       var t0 = window.CFDTasas || {};
@@ -472,6 +501,7 @@ begin
           L.push('Total abonado: <b>' + fa(c.paid) + ' CUP</b>');
         }
         L.push(sal <= 0.005 ? 'La deuda queda saldada' : 'Quedan <b>' + fa(sal) + ' CUP</b>');
+                if (cajaCerrada) { L.push('<b>Pendiente:</b> se agregar\u00e1 a la pr\u00f3xima caja que abras'); }
         g('ddDoneTit').textContent = sal <= 0.005 ? 'Deuda saldada' : 'Abono registrado';
         g('ddDoneWho').textContent = k.d.nombre + ' \u00b7 Venta #' + k.x.id;
         g('ddDoneTxt').innerHTML = L.join('<br>');
@@ -516,7 +546,7 @@ begin
           var sal = Number(restante) || 0;
           if (ctx === k) { mostrarHecho(c, k, sal, vueltoTxt); }
           g('ddPayMsg').textContent = '';
-          cargar(true);
+          cargar(true); cajaEstado();
         });
       };
 
@@ -595,7 +625,20 @@ begin
           if (ctx && g('ddPayDone').hidden) { updPay(); }   // no recalcula si el pago ya se confirm\u00f3
         }
       };
-
+             var cajaEstado = function () {
+        window.CFDCaja(function (ok, json) {
+          if (!ok) { return; }
+          var o = null;
+          try { o = JSON.parse(json); } catch (e) { o = null; }
+          if (!o) { return; }
+          cajaCerrada = !o.abierta;
+          var pe = o.pendientes || {}, n = Number(pe.n_ventas || 0) + Number(pe.n_cobros || 0);
+          g('ddCaja').hidden = !cajaCerrada;
+          var l = g('ddCajaLink');
+          l.hidden = !(cajaCerrada && n > 0);
+          l.textContent = n + (n === 1 ? ' pendiente' : ' pendientes') + ' \u00b7 Ver en Caja';
+        });
+      };
       var red = function () {
         if (!root.isConnected) {
           window.removeEventListener('online', red);
@@ -609,7 +652,8 @@ begin
       window.addEventListener('offline', red);
       red();
 
-      cargar(false);
+            cargar(false);
+      cajaEstado();
     })();
   end;
 end;

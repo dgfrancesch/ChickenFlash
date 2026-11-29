@@ -16,18 +16,37 @@ type
 
   TCajaService = class
   public
-    // Lecturas (GET a una función STABLE): sirven de la copia local sin conexión
+    // Lecturas: reciben un nombre corto ('resumen', 'historial:30', ...), no una URL
     [async]
-    class function Leer(const Ruta: string): TResultadoCaja;
+    class function Leer(const Nombre: string): TResultadoCaja;
     // Escrituras (POST a una función): nunca salen de la copia
     [async]
     class function Ejecutar(const Funcion, Body: string): TResultadoCaja;
+    [async]
+    class function Estado: TResultadoCaja;
   end;
 
 implementation
 
 uses
   uSession;
+
+// Convierte el nombre corto en la ruta real de la BD
+function RutaDe(const Nombre: string): string;
+begin
+  if Nombre = 'estado' then
+    Result := '/rest/v1/rpc/caja_estado'
+  else if Nombre = 'resumen' then
+    Result := '/rest/v1/rpc/caja_resumen'
+  else if Nombre = 'pendientes' then
+    Result := '/rest/v1/rpc/caja_pendientes'
+  else if Copy(Nombre, 1, 10) = 'historial:' then
+    Result := '/rest/v1/rpc/caja_historial?p_limite=' + IntToStr(StrToIntDef(Copy(Nombre, 11, 10), 30))
+  else if Copy(Nombre, 1, 8) = 'detalle:' then
+    Result := '/rest/v1/rpc/caja_detalle?p_id=' + IntToStr(StrToIntDef(Copy(Nombre, 9, 10), 0))
+  else
+    Result := '';
+end;
 
 function MensajeDe(R: TApiResponse): string;
 begin
@@ -56,13 +75,20 @@ begin
     end;
 end;
 
-class function TCajaService.Leer(const Ruta: string): TResultadoCaja;
+class function TCajaService.Leer(const Nombre: string): TResultadoCaja;
 var
   R: TApiResponse;
+  Url: string;
 begin
   Result := TResultadoCaja.Create;
   Result.Json := 'null';
-  R := await(TApiResponse, THttp.Send('GET', Ruta, '', TSession.Token));
+  Url := RutaDe(Nombre);
+  if Url = '' then
+  begin
+    Result.Error := 'Consulta no válida.';
+    Exit;
+  end;
+  R := await(TApiResponse, THttp.Send('GET', Url, '', TSession.Token));
   Result.DeCache := R.DeCache;
   if not R.Ok then
   begin
@@ -87,6 +113,11 @@ begin
   end;
   Result.Json := R.Body;
   Result.Ok := True;
+end;
+
+class function TCajaService.Estado: TResultadoCaja;
+begin
+  Result := await(TResultadoCaja, Leer('estado'));
 end;
 
 end.

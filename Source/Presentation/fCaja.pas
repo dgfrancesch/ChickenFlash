@@ -159,7 +159,7 @@ begin
 
       var TZ = 'America/Havana';
       var MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-      var S = { abierta: null, ultima: null, sug: 0 };
+            var S = { abierta: null, ultima: null, sug: 0, pend: null }, adoptado = false;
       var HIST = [], histId = null;
       var tab = 'caja', sub = 'abierta', ipveF = 'vendidos', movType = 'in';
       var busy = false, cargado = false, fondoTocado = false, pendConteo = null, toastT = 0, errT = 0;
@@ -500,7 +500,7 @@ begin
       var csvDeId = function (id) {
         if (S.abierta && S.abierta.id === id) { descargar(S.abierta); return; }
         if (S.ultima && S.ultima.id === id) { descargar(S.ultima); return; }
-        window.CFCajaLeer('/rest/v1/rpc/caja_detalle?p_id=' + id, function (ok, er, json) {
+        window.CFCajaLeer('detalle:' + id, function (ok, er, json) {
           if (!ok) { err(er); return; }
           var d = null;
           try { d = JSON.parse(json); } catch (e) { d = null; }
@@ -579,6 +579,22 @@ begin
         g('cjConfirm').disabled = falta || busy;
       };
 
+            var rowPend = function (it) {
+        var h = '<div class="cj-prow">';
+        var sal = Math.max(0, num(it.total) - num(it.pagado));
+        if (it.tipo === 'cobro') {
+          h += '<b>Cobro de deuda' + (it.deudor ? ' \u00b7 ' + esc(it.deudor) : '') + ':</b> ' + esc(it.metodos || '') +
+            ' \u00b7 <b>' + f(it.total) + ' CUP</b>';
+        } else if (it.es_deuda && sal > 0.005) {
+          h += '<b>A deuda' + (it.deudor ? ' \u00b7 ' + esc(it.deudor) : '') + ':</b> ' + esc(it.resumen || '') +
+            ' \u00b7 <b>' + f(it.total) + ' CUP</b>' + (num(it.pagado) > 0 ? ' \u00b7 abon\u00f3 ' + f(it.pagado) : '') +
+            ' \u00b7 debe ' + f(sal);
+        } else {
+          h += '<b>' + esc(it.metodos || 'Venta') + ':</b> ' + esc(it.resumen || '') + ' \u00b7 <b>' + f(it.total) + ' CUP</b>';
+        }
+        return h + '<small>' + fechaH(it.fecha) + '</small></div>';
+      };
+
       var renderCerrada = function () {
         var u = S.ultima;
         g('cjLastCard').hidden = !u;
@@ -596,6 +612,18 @@ begin
           w.textContent = u.notas ? (dif !== 0 ? 'Motivo: ' : 'Nota: ') + u.notas : '';
           w.hidden = !u.notas;
         }
+                var pe = S.pend || {}, pn = num(pe.n_ventas) + num(pe.n_cobros);
+        g('cjPend').hidden = pn === 0 || !!S.abierta;
+        if (pn > 0 && !S.abierta) {
+          g('cjPendCnt').textContent = pn + (pn === 1 ? ' pendiente' : ' pendientes');
+          g('cjPendList').innerHTML = (pe.items || []).map(rowPend).join('');
+          g('cjPendTot').textContent = 'Ventas ' + f(pe.total_ventas) + ' CUP \u00b7 Efectivo pendiente ' + f(pe.efectivo) +
+            ' CUP \u00b7 Transferencia ' + f(pe.transferencia) + ' CUP';
+        }
+                g('cjOpen').textContent = pn > 0 ? 'Abrir caja y agregar ' + (num(pe.n_cobros) > 0 ? 'pendientes' : 'ventas') + ' (' + pn + ')' : 'Abrir caja';
+        var hint = g('cjPendHint');
+        hint.hidden = num(pe.efectivo) <= 0;
+        hint.textContent = 'Hay ' + f(pe.efectivo) + ' CUP en efectivo pendiente: ya est\u00e1n en la caja, no los sumes al fondo.';
         if (!fondoTocado) { g('cjOpenFondo').value = S.sug || 0; }
       };
 
@@ -647,42 +675,57 @@ begin
       };
 
       // ---------- carga ----------
-      var aplicarConteo = function () {
+            var aplicarConteo = function () {
         if (!pendConteo) { return; }
-        var p = pendConteo;
+        var p = pendConteo, msg = 'Conteo aplicado: ' + f(p.val) + ' CUP';
         pendConteo = null;
         if (p.org === 'cierre' && S.abierta) {
           sub = 'cerrar';
           g('cjCounted').value = p.val;
           g('cjCloseNota').value = p.notaC || '';
         } else if (p.org === 'apertura' && !S.abierta) {
+          var pc = S.pend ? num(S.pend.efectivo) : 0, fo = Math.max(0, r2(p.val - pc));
           fondoTocado = true;
-          g('cjOpenFondo').value = p.val;
+          g('cjOpenFondo').value = fo;
           g('cjOpenNota').value = p.notaA || '';
+          if (pc > 0) { msg = 'Contaste ' + f(p.val) + ' \u2212 ' + f(pc) + ' pendientes = fondo ' + f(fo) + ' CUP'; }
         } else { return; }
-                setTimeout(function () {
+        setTimeout(function () {
           var c = g(p.org === 'cierre' ? 'cjCounted' : 'cjOpenFondo');
           if (c) { c.scrollIntoView({ block: 'center' }); c.focus(); c.select(); }
         }, 150);
-        toast('Conteo aplicado: ' + f(p.val) + ' CUP');
+        toast(msg);
       };
 
-      var cargar = function () {
-        window.CFCajaLeer('/rest/v1/rpc/caja_resumen', function (ok, er, json, cache) {
+            var cargar = function () {
+        window.CFCajaLeer('resumen', function (ok, er, json, cache) {
           cargado = true;
           if (!ok) { err(er); render(); return; }
           var o = null;
           try { o = JSON.parse(json); } catch (e) { o = null; }
           if (!o) { err('Respuesta inesperada del servidor.'); return; }
-          S = { abierta: o.abierta || null, ultima: o.ultima || null, sug: num(o.fondo_sugerido) };
+          S = { abierta: o.abierta || null, ultima: o.ultima || null, sug: num(o.fondo_sugerido), pend: o.pendientes || null };
           if (cache) { g('cjNet').textContent = 'Datos guardados'; g('cjNet').classList.add('off'); }
           aplicarConteo();
           render();
           if (sub === 'cerrar') { updDiff(); }
+          var pn2 = S.pend ? num(S.pend.n_ventas) + num(S.pend.n_cobros) : 0;
+          if (S.abierta && pn2 > 0 && !adoptado) {
+            adoptado = true;
+            ejecutar('adoptar_pendientes', {}, function (ok2) { if (ok2) { cargar(); } });
+          }
+          // por si caja_resumen no trae los pendientes, se piden aparte
+          if (!S.abierta && !o.pendientes) {
+            window.CFCajaLeer('pendientes', function (ok3, er3, j3) {
+              if (!ok3) { return; }
+              try { S.pend = JSON.parse(j3); } catch (e) { return; }
+              renderCerrada();
+            });
+          }
         });
       };
       var cargarHist = function () {
-        window.CFCajaLeer('/rest/v1/rpc/caja_historial?p_limite=30', function (ok, er, json) {
+        window.CFCajaLeer('historial:30', function (ok, er, json) {
           if (!ok) { return; }
           try { HIST = JSON.parse(json) || []; } catch (e) { HIST = []; }
           renderHist();
@@ -704,7 +747,9 @@ begin
           opLimpia('abrir');
           fondoTocado = false;
           g('cjOpenNota').value = '';
-          toast(o && o.ya_abierta ? 'La caja ya estaba abierta' : 'Caja abierta con ' + f(prm.p_fondo) + ' CUP');
+                    var ad = o ? num(o.adoptadas) : 0;
+          toast(o && o.ya_abierta ? 'La caja ya estaba abierta'
+            : 'Caja abierta con ' + f(prm.p_fondo) + ' CUP' + (ad ? ' \u00b7 ' + ad + (ad === 1 ? ' pendiente agregada' : ' pendientes agregadas') : ''));
           cargar();
         });
       };

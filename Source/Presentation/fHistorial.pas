@@ -25,7 +25,7 @@ implementation
 {$R *.dfm}
 
 uses
-  uShell, uNavegacion, uHttp, uSession;
+  uShell, uNavegacion, uHttp, uSession,uHistorialService;
 
 function El(const Id: string): TJSElement;
 begin
@@ -236,12 +236,12 @@ begin
   // nombres de los admins: se piden una sola vez
   if not PerfilesListos then
   begin
-    RP := await(TApiResponse, THttp.Send('GET', '/rest/v1/perfiles?select=id,nombre', '', TSession.Token));
+    RP := await(TApiResponse, THistorialService.Perfiles);
     if RP.Ok then
       PonerPerfiles(RP.Body);
   end;
 
-  R := await(TApiResponse, THttp.Send('GET', Ruta(FiltroActual), '', TSession.Token));
+  R := await(TApiResponse, THistorialService.Ventas(FiltroActual));
 
   if Mi <> SeqActual then Exit; // llegó tarde: el usuario ya cambió de filtro
 

@@ -127,3 +127,12 @@
 
 :where(.rp) button{font:inherit;color:inherit;border:0;padding:0;cursor:pointer;background:none}
 
+.cj-pend{background:rgba(234,179,8,.08);border:1px solid rgba(234,179,8,.45);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.cj-pend .cj-head h2{color:var(--cj-gold)}
+.cj-pl{display:flex;flex-direction:column;gap:6px;max-height:260px;overflow-y:auto}
+.cj-prow{background:var(--cj-card2);border:1px solid var(--cj-line);border-radius:12px;padding:8px 10px;font-size:12px;line-height:1.4;flex:none;font-variant-numeric:tabular-nums}
+.cj-prow small{display:block;color:var(--cj-mut);font-size:11px;margin-top:2px}
+.cj-pt{font-size:12px;color:var(--cj-mut)}
+.cj-hint{font-size:12px;color:var(--cj-warn);background:rgba(251,146,60,.1);border-radius:10px;padding:7px 10px}
+.cj-gold .cj-i{width:17px;height:17px}
+.cj-red:disabled{background:var(--cj-card2);border:1px solid var(--cj-line);color:var(--cj-mut)!important;cursor:not-allowed}

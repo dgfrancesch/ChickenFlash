@@ -198,6 +198,7 @@ begin
 end;
 
 // Deja el total para Caja y vuelve a ella
+// Deja el total para Caja, deja el conteo en cero y vuelve a Caja
 procedure UsarTotal;
 var
   i: Integer;
@@ -213,6 +214,12 @@ begin
       sessionStorage.setItem('cf_conteo_origen', window.CVCtx ? window.CVCtx.origen : 'cierre');
     } catch (e) { }
   end;
+
+  // ya se usó: el conteo queda limpio para la próxima vez (apertura o cierre)
+  for i := 0 to N_DEN - 1 do
+    GCant[i] := 0;
+  GuardarEstado;
+
   if window.history.length > 1 then
     window.history.back
   else

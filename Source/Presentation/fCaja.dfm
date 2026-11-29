@@ -5,7 +5,7 @@ object Form13: TForm13
   object cjHistTitle: TWebLabel
     Left = 404
     Top = 0
-    Width = 85
+    Width = 3
     Height = 15
     ElementID = 'cjHistTitle'
     ElementFont = efCSS

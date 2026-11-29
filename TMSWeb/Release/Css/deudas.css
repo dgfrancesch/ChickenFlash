@@ -192,3 +192,9 @@
   }
   .dd-btn-full:hover,.dd-cta:not([disabled]):hover{filter:brightness(1.1)}
 }
+
+.dd-caja{display:flex;flex-direction:column;gap:4px;padding:10px 12px;border-radius:14px;background:rgba(251,146,60,.12);
+  border:1px solid rgba(251,146,60,.45);font-size:12.5px;color:var(--dd-warn,#fb923c)}
+.dd-caja[hidden],.dd-caja a[hidden]{display:none!important}
+.dd-caja b{font-size:13px}
+.dd-caja a{align-self:flex-start;font-weight:700;text-decoration:underline;color:inherit}

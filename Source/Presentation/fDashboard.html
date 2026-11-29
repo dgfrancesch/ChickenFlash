@@ -14,6 +14,7 @@
   <symbol id="ic-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
   <symbol id="ic-cart" viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.7 12.4a1 1 0 001 .8h9.4a1 1 0 001-.8L21 7H6"/></symbol>
   <symbol id="ic-carne" viewBox="0 0 24 24"><circle cx="15" cy="9" r="5"/><path d="M11.5 12.5L5 19M4 17l3 3"/></symbol>
+    <symbol id="ic-reloj" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
   <symbol id="ic-pez" viewBox="0 0 24 24"><path d="M2 12c3-5 8-6 13-3l5-3v12l-5-3c-5 3-10 2-13-3z"/><circle cx="7" cy="11" r=".6"/></symbol>
   <symbol id="ic-bolsa" viewBox="0 0 24 24"><path d="M6 8h12l1 12H5zM9 8a3 3 0 016 0"/></symbol>
 </svg>
@@ -27,6 +28,19 @@
         <div class="db-quien"><b id="lblSaludo">Hola</b><small>Chicken Flash &bull; Administrador</small></div>
         <span class="db-red" id="lblRed">En l&iacute;nea</span>
       </header>
+
+            <section class="db-caja" id="dbCaja" hidden>
+        <div class="db-caja-top">
+          <div class="db-caja-ic"><svg class="db-i"><use href="#ic-reloj"/></svg></div>
+          <div class="db-caja-tx">
+            <b>Caja cerrada &middot; Modo pendientes</b>
+            <small>Puedes armar ventas o deudas sin problema; quedar&aacute;n pendientes para agregarlas al abrir caja.</small>
+          </div>
+        </div>
+        <div class="db-caja-pend" id="dbCajaPend" hidden>
+          <span id="dbCajaPendTxt"></span><a href="#/caja">Listas en Caja</a>
+        </div>
+      </section>
 
       <section class="db-kpis">
         <div class="db-kpi"><small>Ventas de hoy</small><b class="db-oro" id="lblVentasHoy">0 CUP</b></div>
