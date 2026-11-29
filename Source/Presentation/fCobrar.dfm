@@ -19,7 +19,7 @@ object Form6: TForm6
   object cbKeep: TWebLabel
     Left = 101
     Top = 150
-    Width = 84
+    Width = 3
     Height = 15
     ElementID = 'cbKeep'
     ElementFont = efCSS
@@ -32,7 +32,7 @@ object Form6: TForm6
   object cbDebtBox: TWebLabel
     Left = 303
     Top = 180
-    Width = 106
+    Width = 3
     Height = 15
     ElementID = 'cbDebtBox'
     ElementFont = efCSS

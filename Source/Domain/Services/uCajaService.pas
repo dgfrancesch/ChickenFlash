@@ -65,6 +65,10 @@ begin
     Result := 'El monto no es válido.'
   else if Pos('fondo inválido', R.Body) > 0 then
     Result := 'El fondo inicial no es válido.'
+      else if Pos('caja cerrada', R.Body) > 0 then
+    Result := 'Esa venta pertenece a una caja ya cerrada y no se puede eliminar.'
+  else if Pos('la venta no existe', R.Body) > 0 then
+    Result := 'La venta no existe. Actualiza la lista.'
   else
     case R.Status of
       0:   Result := 'Sin conexión. No se guardó nada; intenta de nuevo cuando vuelva internet.';

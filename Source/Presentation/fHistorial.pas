@@ -25,7 +25,7 @@ implementation
 {$R *.dfm}
 
 uses
-  uShell, uNavegacion, uHttp, uSession,uHistorialService;
+  uShell, uNavegacion, uHttp, uSession,uHistorialService,uCajaService;
 
 function El(const Id: string): TJSElement;
 begin
@@ -44,7 +44,9 @@ begin
   asm
     window.__hv = { f: 'hoy', t: '', open: null, ventas: [], seq: 0,
                     cargando: true, error: false, cache: '',
-                    perf: {}, perfOk: false };
+                    perf: {}, perfOk: false,
+                    cajaKnown: false, cajaId: null, del: null, busy: false,
+                    msg: '', msgErr: false };
   end;
 end;
 
@@ -93,9 +95,10 @@ end;
 function Ruta(const Filtro: string): string;
 begin
   asm
-    var q = '/rest/v1/ventas?select=id,fecha,total_cup,estado,nota,usuario_id,' +
+       var q = '/rest/v1/ventas?select=id,fecha,total_cup,estado,nota,usuario_id,cierre_id,motivo_anulacion,' +
             'venta_items(nombre,cantidad,subtotal_cup),' +
-            'pagos(metodo,moneda,monto,monto_cup)' +
+            'pagos(metodo,moneda,monto,monto_cup,creado_en),' +
+            'deudas(estado,deudores(nombre))' +
             '&order=fecha.desc&limit=500';
     var hoy = new Date(); hoy.setHours(0, 0, 0, 0);
     if (Filtro === 'hoy') {
@@ -116,6 +119,30 @@ begin
     h.cache = Cache;
     h.cargando = false;
     try { h.ventas = Ok ? JSON.parse(Body) : []; } catch (e) { h.ventas = []; h.error = true; }
+  end;
+end;
+// Qué caja está abierta (si hay): decide qué ventas se pueden eliminar
+procedure PonerCaja(Ok: Boolean; const Json: string);
+begin
+  asm
+    var h = window.__hv;
+    h.cajaKnown = false;
+    h.cajaId = null;
+    if (Ok) {
+      try {
+        var o = JSON.parse(Json);
+        h.cajaKnown = true;
+        h.cajaId = (o && o.abierta) ? o.abierta.id : null;
+      } catch (e) { }
+    }
+  end;
+end;
+
+procedure PonerMensaje(const Txt: string; EsError: Boolean);
+begin
+  asm
+    window.__hv.msg = Txt;
+    window.__hv.msgErr = EsError;
   end;
 end;
 
@@ -145,15 +172,20 @@ begin
     };
     var num = function (v) { return String(v.id).slice(0, 4).toUpperCase(); };
     var anulada = function (v) { return String(v.estado || "").toLowerCase().indexOf("anul") >= 0; };
+    var uno = function (x) { return Array.isArray(x) ? (x[0] || null) : (x || null); };
     var tipo = function (p) {
       return String(p.metodo || "").toLowerCase().indexOf("transf") >= 0 ? "transfer" : "efectivo";
     };
-    var etiqueta = function (p) {
+    var pagadoDe = function (v) {
+      return (v.pagos || []).reduce(function (s, p) { return s + (Number(p.monto_cup) || 0); }, 0);
+    };
+    // un pago hecho mucho despues de la venta es un abono de deuda
+    var etiqueta = function (p, v) {
       var mon = String(p.moneda || "CUP").toUpperCase();
-      if (mon !== "CUP") return { t: mon + " (" + Number(p.monto) + " $)", c: " usd" };
-      return tipo(p) === "transfer"
-        ? { t: "Transferencia", c: " tr" }
-        : { t: "Efectivo CUP", c: "" };
+      var abono = p.creado_en && v.fecha && (new Date(p.creado_en) - new Date(v.fecha)) > 120000;
+      var pre = abono ? "Abono " : "";
+      if (mon !== "CUP") return { m: pre + mon + " " + Number(p.monto), c: " usd" };
+      return tipo(p) === "transfer" ? { m: pre + "Transferencia", c: " tr" } : { m: pre + "Efectivo", c: "" };
     };
 
     var t = h.t.trim().toLowerCase();
@@ -168,10 +200,16 @@ begin
       });
     });
 
-    var suma = lista.reduce(function (s, v) {
-      return anulada(v) ? s : s + (Number(v.total_cup) || 0);
-    }, 0);
+    var suma = 0, cobrado = 0, porCobrar = 0;
+    lista.forEach(function (v) {
+      if (anulada(v)) return;
+      var tot = Number(v.total_cup) || 0, pag = pagadoDe(v);
+      suma += tot;
+      cobrado += Math.min(pag, tot);
+      porCobrar += Math.max(0, tot - pag);
+    });
     $("hvSum").textContent = fmt(suma) + " CUP";
+    if ($("hvSub")) { $("hvSub").textContent = "Cobrado " + fmt(cobrado) + " · Por cobrar " + fmt(porCobrar); }
     $("hvCnt").textContent = lista.length + (lista.length === 1 ? " venta" : " ventas");
 
     document.querySelectorAll("#hvChips button").forEach(function (b) {
@@ -192,11 +230,32 @@ begin
       html += lista.map(function (v) {
         var abierta = h.open === v.id;
         var items = v.venta_items || [];
+        var anu = anulada(v);
+        var total = Number(v.total_cup) || 0, pagado = pagadoDe(v);
+        var falta = Math.round((total - pagado) * 100) / 100;
+        var d = uno(v.deudas);
+        var deudor = d ? ((uno(d.deudores) || {}).nombre || "") : "";
+        var puede = !anu && h.cajaKnown && (v.cierre_id == null || v.cierre_id === h.cajaId);
+
         var tags = (v.pagos || []).map(function (p) {
-          var e = etiqueta(p);
-          return `<span class="hv-tag${e.c}">${esc(e.t)}</span>`;
+          var e = etiqueta(p, v);
+          return `<span class="hv-tag${e.c}">${esc(e.m)} · ${fmt(p.monto_cup)}</span>`;
         }).join("");
-        if (anulada(v)) tags += `<span class="hv-tag anu">Anulada</span>`;
+        if (anu) {
+          tags += `<span class="hv-tag anu">Anulada</span>`;
+        } else {
+          if (d && d.estado === "pendiente") {
+            tags += `<span class="hv-tag warn">Debe ${fmt(falta)}${deudor ? " · " + esc(deudor) : ""}</span>`;
+          } else if (d && d.estado === "pagada") {
+            tags += `<span class="hv-tag ok">Deuda pagada${deudor ? " · " + esc(deudor) : ""}</span>`;
+          } else if (falta > 0.5) {
+            tags += `<span class="hv-tag warn">Revisar: faltan ${fmt(falta)}</span>`;
+          } else if (falta < -0.5) {
+            tags += `<span class="hv-tag ok">Vuelto dejado ${fmt(-falta)}</span>`;
+          }
+          if (v.cierre_id == null) { tags += `<span class="hv-tag pend">Sin caja aún</span>`; }
+        }
+
         var quien = h.perf[v.usuario_id] || "";
         var s = `<article class="hv-sale">` +
           `<button class="hv-head" type="button" data-hv="abrir" data-id="${esc(v.id)}">` +
@@ -209,15 +268,36 @@ begin
           s += `<div class="hv-items">` + items.map(function (i) {
             return `<div class="hv-line"><span>${esc(linea(i))}</span><span>${fmt(i.subtotal_cup)} CUP</span></div>`;
           }).join("");
+          (v.pagos || []).forEach(function (p) {
+            var e = etiqueta(p, v);
+            s += `<div class="hv-line"><span>${hora(p.creado_en)} · ${esc(e.m)}</span><span>${fmt(p.monto_cup)} CUP</span></div>`;
+          });
+          s += `<div class="hv-line"><span>Pagado</span><span>${fmt(pagado)} de ${fmt(total)} CUP</span></div>`;
           if (v.nota) s += `<div class="hv-line"><span>Nota: ${esc(v.nota)}</span></div>`;
+          if (anu && v.motivo_anulacion) s += `<div class="hv-line"><span>Motivo: ${esc(v.motivo_anulacion)}</span></div>`;
+          if (!anu && !puede && v.cierre_id != null) {
+            s += `<div class="hv-line"><span>Pertenece a una caja cerrada: ya no se puede eliminar.</span></div>`;
+          }
           s += `</div>`;
+          if (puede) {
+            if (h.del === v.id) {
+              s += `<div class="hv-del">` +
+                `<p>¿Eliminar esta venta? El stock vuelve al inventario${d ? " y la deuda se anula" : ""}${pagado > 0 ? ". Devuelve " + fmt(pagado) + " CUP al cliente" : ""}.</p>` +
+                `<input id="hvMotivo" type="text" placeholder="Motivo (opcional)" autocomplete="off">` +
+                `<div class="hv-del-acts"><button type="button" class="hv-cancel" data-hv="cancelar">Cancelar</button>` +
+                `<button type="button" class="hv-danger" data-hv="anular" data-id="${esc(v.id)}"${h.busy ? " disabled" : ""}>${h.busy ? "Eliminando…" : "Sí, eliminar venta"}</button></div></div>`;
+            } else {
+              s += `<button type="button" class="hv-delbtn" data-hv="pedir" data-id="${esc(v.id)}">Eliminar venta</button>`;
+            }
+          }
         } else {
           s += `<div class="hv-sub hv-res">` + items.map(function (i) { return esc(linea(i)); }).join(" · ") + `</div>`;
         }
         return s + `</article>`;
       }).join("");
     }
-    $("hvList").innerHTML = html;
+    var aviso = h.msg ? `<div class="hv-msg${h.msgErr ? " err" : ""}">${esc(h.msg)}</div>` : "";
+    $("hvList").innerHTML = aviso + html;
   end;
 end;
 
@@ -225,6 +305,7 @@ end;
 procedure Cargar;
 var
   R, RP: TApiResponse;
+  RC: TResultadoCaja;
   Mi: Integer;
 begin
   Mi := SiguienteSeq;
@@ -241,15 +322,51 @@ begin
       PonerPerfiles(RP.Body);
   end;
 
-  R := await(TApiResponse, THistorialService.Ventas(FiltroActual));
+  R := await(TApiResponse, THttp.Send('GET', Ruta(FiltroActual), '', TSession.Token));
+  RC := await(TResultadoCaja, TCajaService.Estado);
 
   if Mi <> SeqActual then Exit; // llegó tarde: el usuario ya cambió de filtro
 
+  PonerCaja(RC.Ok, RC.Json);
   if R.DeCache then
     PonerDatos(R.Body, R.Ok, R.CacheHora)
   else
     PonerDatos(R.Body, R.Ok, '');
   Pintar;
+end;
+
+function MotivoEscrito: string;
+var
+  E: TJSElement;
+begin
+  Result := '';
+  E := El('hvMotivo');
+  if E <> nil then
+    Result := string(TJSHTMLInputElement(E).value);
+end;
+
+[async]
+procedure Anular(const Id, Motivo: string);
+var
+  R: TResultadoCaja;
+  Body: string;
+begin
+  asm
+    window.__hv.busy = true;
+    window.__hv.msg = '';
+    Body = JSON.stringify({ p_id: Id, p_motivo: Motivo ? Motivo : null });
+  end;
+  Pintar;
+  R := await(TResultadoCaja, TCajaService.Ejecutar('anular_venta', Body));
+  if R.Ok then
+    PonerMensaje('Venta eliminada. El stock volvió al inventario.', False)
+  else
+    PonerMensaje(R.Error, True);
+  asm
+    window.__hv.busy = false;
+    window.__hv.del = null;
+  end;
+  Cargar;
 end;
 
 function AlClic(Event: TJSEvent): Boolean;
@@ -268,6 +385,8 @@ begin
     asm
       window.__hv.f = Val;
       window.__hv.open = null;
+      window.__hv.del = null;
+      window.__hv.msg = '';
     end;
     Cargar;
   end
@@ -276,9 +395,28 @@ begin
     asm
       var id = B.getAttribute('data-id');
       window.__hv.open = (window.__hv.open === id) ? null : id;
+      window.__hv.del = null;
+      window.__hv.msg = '';
     end;
     Pintar;
   end
+  else if Acc = 'pedir' then
+  begin
+    asm
+      window.__hv.del = B.getAttribute('data-id');
+      window.__hv.msg = '';
+    end;
+    Pintar;
+  end
+  else if Acc = 'cancelar' then
+  begin
+    asm
+      window.__hv.del = null;
+    end;
+    Pintar;
+  end
+  else if Acc = 'anular' then
+    Anular(string(B.getAttribute('data-id')), MotivoEscrito)
   else if Acc = 'atras' then
   begin
     if window.history.length > 1 then

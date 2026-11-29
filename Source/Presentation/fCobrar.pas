@@ -463,22 +463,45 @@ begin
       };
 
       // Pagos tal como entraron, restando el vuelto entregado (orden: efectivo, divisa, transf., MLC)
+            // Pagos tal como entraron, restando el vuelto de la MISMA moneda en que se devolvió:
+      // pagó 5 USD + 2 000 CUP y se le devuelve 1 USD + 640 CUP => queda 4 USD + 1 360 CUP.
       var armarPagos = function (c) {
         var b = [
-          { m: 'efectivo',      mo: 'CUP', cup: c.cash,   tasa: 1,      raw: c.cash },
-          { m: 'exterior',      mo: fxC,   cup: c.fxCup,  tasa: R[fxC], raw: c.fx },
-          { m: 'transferencia', mo: 'CUP', cup: c.trf,    tasa: 1,      raw: c.trf },
-          { m: 'exterior',      mo: 'MLC', cup: c.mlcCup, tasa: R.MLC,  raw: c.mlc }
+          { m: 'efectivo',      mo: 'CUP', tasa: 1,      left: c.cash },
+          { m: 'exterior',      mo: fxC,   tasa: R[fxC], left: c.fx },
+          { m: 'transferencia', mo: 'CUP', tasa: 1,      left: c.trf },
+          { m: 'exterior',      mo: 'MLC', tasa: R.MLC,  left: c.mlc }
         ];
-        var d = (!dejar && c.diff > 0.005) ? c.diff : 0;
+        var rest = 0;                                   // vuelto (en CUP) que no salió de su moneda
+        if (!dejar && c.diff > 0.005) {
+          var fxOut = 0, cupOut = c.diff;
+          if (chC !== 'CUP' && c.fx) {
+            var sp = getSplit(c.diff);
+            fxOut = sp.fx;
+            cupOut = sp.cup;
+          }
+          if (fxOut > 0) {
+            var t1 = (chC === fxC) ? Math.min(fxOut, b[1].left) : 0;
+            b[1].left = Math.round((b[1].left - t1) * 10000) / 10000;
+            rest += (fxOut - t1) * R[chC];
+          }
+          var t0 = Math.min(cupOut, b[0].left);
+          b[0].left = r2(b[0].left - t0);
+          rest += cupOut - t0;
+          // lo que no pudo salir de su moneda se descuenta en orden, en CUP
+          b.forEach(function (x) {
+            if (rest <= 0.004) { return; }
+            var v = x.left * x.tasa, q = Math.min(v, rest);
+            rest = r2(rest - q);
+            x.left = x.tasa === 1 ? r2(x.left - q) : (v - q) / x.tasa;
+          });
+        }
         var out = [];
         b.forEach(function (x) {
-          var q = Math.min(x.cup, d);
-          d = r2(d - q);
-          var rest = r2(x.cup - q);
-          if (rest <= 0.004) { return; }
-          var monto = q === 0 ? x.raw : (x.tasa === 1 ? rest : Math.round(rest / x.tasa * 10000) / 10000);
-          out.push({ metodo: x.m, moneda: x.mo, monto: monto, tasa_cup: x.tasa });
+          if (x.left * x.tasa <= 0.004) { return; }
+          out.push({ metodo: x.m, moneda: x.mo,
+                     monto: x.tasa === 1 ? r2(x.left) : Math.round(x.left * 10000) / 10000,
+                     tasa_cup: x.tasa });
         });
         return out;
       };
