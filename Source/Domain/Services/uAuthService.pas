@@ -17,7 +17,7 @@ type
     [async]
     class function Login(const Usuario, Clave: string): TAuthResult;
     [async]
-class function Logout: Boolean;
+    class function Logout: Boolean;
     class function HaySesion: Boolean;
   end;
 
@@ -26,7 +26,7 @@ implementation
 uses
   WEBLib.JSON, uConfig, uHttp, uSession;
 
- [async]
+[async]
 class function TAuthService.Login(const Usuario, Clave: string): TAuthResult;
 var
   J: TJSONObject;
@@ -78,9 +78,11 @@ begin
   Result := True;
 end;
 
+// Basta con tener una sesión guardada: si el token ya venció, uHttp lo renueva solo
+// cuando hay conexión. Así la app abre sin internet aunque hayan pasado días.
 class function TAuthService.HaySesion: Boolean;
 begin
-  Result := TSession.IsValid;
+  Result := TSession.Existe;
 end;
 
 end.

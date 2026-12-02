@@ -189,6 +189,9 @@
         </DCCReference>
         <DCCReference Include="Source\Domain\Services\uCajaService.pas"/>
         <DCCReference Include="Source\Infraestructure\uHistorialService.pas"/>
+        <DCCReference Include="Source\Infraestructure\uOffline.pas"/>
+        <DCCReference Include="Source\Infraestructure\uSync.pas"/>
+        <DCCReference Include="Source\Infraestructure\uPrecarga.pas"/>
         <None Include="index.html"/>
         <None Include="Manifest.json"/>
         <None Include="serviceworker.js"/>

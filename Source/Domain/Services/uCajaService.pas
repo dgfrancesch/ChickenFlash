@@ -12,6 +12,7 @@ type
     Error: string;
     Json: string;
     DeCache: Boolean;     // True = sin conexión, son los datos de la última copia
+    Pendiente: Boolean;   // True = quedó guardado en este equipo y se envía solo
   end;
 
   TCajaService = class
@@ -19,7 +20,8 @@ type
     // Lecturas: reciben un nombre corto ('resumen', 'historial:30', ...), no una URL
     [async]
     class function Leer(const Nombre: string): TResultadoCaja;
-    // Escrituras (POST a una función): nunca salen de la copia
+    // Escrituras. abrir_caja, cerrar_caja, caja_movimiento y caja_quitar_movimiento pasan
+    // por la cola ordenada (uSync): funcionan sin conexión y siempre en el orden en que se hicieron.
     [async]
     class function Ejecutar(const Funcion, Body: string): TResultadoCaja;
     [async]
@@ -29,7 +31,7 @@ type
 implementation
 
 uses
-  uSession;
+  uSession, uSync;
 
 // Convierte el nombre corto en la ruta real de la BD
 function RutaDe(const Nombre: string): string;
@@ -44,6 +46,21 @@ begin
     Result := '/rest/v1/rpc/caja_historial?p_limite=' + IntToStr(StrToIntDef(Copy(Nombre, 11, 10), 30))
   else if Copy(Nombre, 1, 8) = 'detalle:' then
     Result := '/rest/v1/rpc/caja_detalle?p_id=' + IntToStr(StrToIntDef(Copy(Nombre, 9, 10), 0))
+  else
+    Result := '';
+end;
+
+// Tipo en la cola de las funciones que se pueden hacer sin conexión ('' = solo con conexión)
+function TipoDe(const Funcion: string): string;
+begin
+  if Funcion = 'abrir_caja' then
+    Result := 'caja_abrir'
+  else if Funcion = 'cerrar_caja' then
+    Result := 'caja_cerrar'
+  else if Funcion = 'caja_movimiento' then
+    Result := 'caja_mov'
+  else if Funcion = 'caja_quitar_movimiento' then
+    Result := 'caja_quitar'
   else
     Result := '';
 end;
@@ -65,10 +82,6 @@ begin
     Result := 'El monto no es válido.'
   else if Pos('fondo inválido', R.Body) > 0 then
     Result := 'El fondo inicial no es válido.'
-      else if Pos('caja cerrada', R.Body) > 0 then
-    Result := 'Esa venta pertenece a una caja ya cerrada y no se puede eliminar.'
-  else if Pos('la venta no existe', R.Body) > 0 then
-    Result := 'La venta no existe. Actualiza la lista.'
   else
     case R.Status of
       0:   Result := 'Sin conexión. No se guardó nada; intenta de nuevo cuando vuelva internet.';
@@ -96,7 +109,10 @@ begin
   Result.DeCache := R.DeCache;
   if not R.Ok then
   begin
-    Result.Error := MensajeDe(R);
+    if R.Status = 0 then
+      Result.Error := 'Sin conexión y sin copia guardada. Abre esta pantalla una vez con internet.'
+    else
+      Result.Error := MensajeDe(R);
     Exit;
   end;
   Result.Json := R.Body;
@@ -106,16 +122,22 @@ end;
 class function TCajaService.Ejecutar(const Funcion, Body: string): TResultadoCaja;
 var
   R: TApiResponse;
+  Tipo: string;
 begin
   Result := TResultadoCaja.Create;
   Result.Json := 'null';
-  R := await(TApiResponse, THttp.Send('POST', '/rest/v1/rpc/' + Funcion, Body, TSession.Token));
+  Tipo := TipoDe(Funcion);
+  if Tipo <> '' then
+    R := await(TApiResponse, TSync.Escribir(Tipo, '/rest/v1/rpc/' + Funcion, Body))
+  else
+    R := await(TApiResponse, THttp.Send('POST', '/rest/v1/rpc/' + Funcion, Body, TSession.Token));
   if not R.Ok then
   begin
     Result.Error := MensajeDe(R);
     Exit;
   end;
   Result.Json := R.Body;
+  Result.Pendiente := R.Pendiente;
   Result.Ok := True;
 end;
 

@@ -112,7 +112,7 @@ end;
 procedure EjecutarInterno(const Funcion, Body: string; Cb: TJSFunction);
 var
   R: TResultadoCaja;
-  Ok: Boolean;
+  Ok, Pend: Boolean;
   Err, Json: string;
 begin
   try
@@ -120,13 +120,15 @@ begin
     Ok := R.Ok;
     Err := R.Error;
     Json := R.Json;
+    Pend := R.Pendiente;
   except
     Ok := False;
     Err := 'No se pudo completar la operación. Intenta de nuevo.';
     Json := 'null';
+    Pend := False;
   end;
   asm
-    Cb(Ok, Err, Json);
+    Cb(Ok, Err, Json, Pend);
   end;
 end;
 
@@ -241,11 +243,11 @@ begin
       };
       var opLimpia = function (clave) { try { sessionStorage.removeItem('cf_op_' + clave); } catch (e) { } };
 
-      var ejecutar = function (fn, prm, cb) {
-        window.CFCajaEjecutar(fn, JSON.stringify(prm), function (ok, er, json) {
+            var ejecutar = function (fn, prm, cb) {
+        window.CFCajaEjecutar(fn, JSON.stringify(prm), function (ok, er, json, pend) {
           var o = null;
           if (ok) { try { o = JSON.parse(json); } catch (e) { o = null; } }
-          cb(ok, er, o);
+          cb(ok, er, o, pend);
         });
       };
 
@@ -530,12 +532,15 @@ begin
 
         var mv = a.movimientos || [];
         g('cjMovCnt').textContent = mv.length + (mv.length === 1 ? ' registro' : ' registros');
-        g('cjMovList').innerHTML = mv.length ? mv.map(function (m) {
+               g('cjMovList').innerHTML = mv.length ? mv.map(function (m) {
           var en = m.tipo === 'ingreso';
           return '<div class="cj-mov"><div><b>' + esc(m.motivo) + '</b><small>' + fechaH(m.creado_en) +
-            ' \u00b7 ' + (en ? 'Entrada' : 'Salida') + '</small></div><div class="cj-movr"><span class="' +
+            ' \u00b7 ' + (en ? 'Entrada' : 'Salida') + (m.pendiente ? ' \u00b7 pendiente' : '') +
+            '</small></div><div class="cj-movr"><span class="' +
             (en ? 'in' : 'out') + '">' + (en ? '+' : '\u2212') + f(m.monto) + ' CUP</span>' +
-            '<button type="button" class="cj-del" data-del="' + m.id + '" aria-label="Eliminar movimiento">\u2715</button></div></div>';
+            (m.pendiente ? '' : '<button type="button" class="cj-del" data-del="' + m.id +
+              '" aria-label="Eliminar movimiento">\u2715</button>') +
+            '</div></div>';
         }).join('') : vacio('Sin movimientos manuales.');
 
         var ip = a.ipve || {}, fil = ip.filas || [], tv = 0, tn = 0;
@@ -733,7 +738,7 @@ begin
       };
 
       // ---------- acciones ----------
-      var abrir = function () {
+           var abrir = function () {
         if (busy) { return; }
         var prm = { p_fondo: Number(g('cjOpenFondo').value) || 0, p_nota: g('cjOpenNota').value.trim() || null };
         var op = opDe('abrir', prm);
@@ -741,15 +746,16 @@ begin
         prm.p_hora = op.hora;
         err('');
         setBusy(true);
-        ejecutar('abrir_caja', prm, function (ok, er, o) {
+        ejecutar('abrir_caja', prm, function (ok, er, o, pend) {
           setBusy(false);
           if (!ok) { err(er); return; }
           opLimpia('abrir');
           fondoTocado = false;
           g('cjOpenNota').value = '';
-                    var ad = o ? num(o.adoptadas) : 0;
-          toast(o && o.ya_abierta ? 'La caja ya estaba abierta'
-            : 'Caja abierta con ' + f(prm.p_fondo) + ' CUP' + (ad ? ' \u00b7 ' + ad + (ad === 1 ? ' pendiente agregada' : ' pendientes agregadas') : ''));
+          var ad = o ? num(o.adoptadas) : 0;
+          toast(pend ? 'Caja abierta sin conexi\u00f3n \u00b7 se enviar\u00e1 sola'
+            : (o && o.ya_abierta ? 'La caja ya estaba abierta'
+              : 'Caja abierta con ' + f(prm.p_fondo) + ' CUP' + (ad ? ' \u00b7 ' + ad + (ad === 1 ? ' pendiente agregada' : ' pendientes agregadas') : '')));
           cargar();
         });
       };
@@ -765,14 +771,15 @@ begin
         prm.p_hora = op.hora;
         err('');
         setBusy(true);
-        ejecutar('cerrar_caja', prm, function (ok, er, o) {
+        ejecutar('cerrar_caja', prm, function (ok, er, o, pend) {
           setBusy(false);
           if (!ok) { err(er); updDiff(); return; }
           opLimpia('cerrar');
           sub = 'abierta';
           g('cjCloseNota').value = '';
           fondoTocado = false;
-          toast('Caja cerrada \u00b7 ya puedes descargar el Excel');
+          toast(pend ? 'Caja cerrada sin conexi\u00f3n \u00b7 se enviar\u00e1 sola'
+            : 'Caja cerrada \u00b7 ya puedes descargar el Excel');
           histId = null;
           cargar();
           cargarHist();
@@ -790,14 +797,15 @@ begin
         prm.p_hora = op.hora;
         err('');
         setBusy(true);
-        ejecutar('caja_movimiento', prm, function (ok, er) {
+        ejecutar('caja_movimiento', prm, function (ok, er, o, pend) {
           setBusy(false);
           if (!ok) { err(er); return; }
           opLimpia('mov');
           g('cjMovMonto').value = '';
           g('cjMovMotivo').value = '';
           g('cjMovForm').hidden = true;
-          toast(movType === 'in' ? 'Entrada registrada' : 'Salida registrada');
+          toast(pend ? 'Guardado sin conexi\u00f3n \u00b7 se enviar\u00e1 solo'
+            : (movType === 'in' ? 'Entrada registrada' : 'Salida registrada'));
           cargar();
         });
       };
@@ -880,6 +888,12 @@ begin
       };
       window.addEventListener('online', red);
       window.addEventListener('offline', red);
+
+            var alSync = function () {
+        if (!root.isConnected) { window.removeEventListener('cf-sync', alSync); return; }
+        if (cargado && !busy) { cargar(); cargarHist(); }
+      };
+      window.addEventListener('cf-sync', alSync);
 
       // Vuelve del conteo de billetes: se aplica el total y las notas escritas
       try {

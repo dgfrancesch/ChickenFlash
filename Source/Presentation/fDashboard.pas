@@ -64,7 +64,7 @@ var
 implementation
 
 uses
-  uShell, uSession, uDom, uVentasService, uNavegacion, uAjustes,uCajaService;
+  uShell, uSession, uDom, uVentasService, uNavegacion, uAjustes, uCajaService, uPrecarga;
 
 {$R *.dfm}
 
@@ -161,12 +161,24 @@ begin
 end;
 
 // Pone la foto sobre el ícono; si no carga, se oculta y queda el ícono
+// Pone la foto sobre el ícono; si falla reintenta sola (3 veces) y aparece en cuanto carga
 procedure PonerFoto(Raiz: TJSElement; const Url: string);
 begin
   asm
     var img = Raiz.querySelector('.db-foto');
     if (img && Url) {
-      img.addEventListener('error', function () { img.setAttribute('hidden', ''); });
+      var intentos = 0;
+      img.addEventListener('load', function () { img.removeAttribute('hidden'); });
+      img.addEventListener('error', function () {
+        img.setAttribute('hidden', '');
+        if (intentos >= 3) { return; }
+        intentos++;
+        setTimeout(function () {
+          if (!img.isConnected) { return; }
+          img.removeAttribute('src');
+          img.setAttribute('src', Url);
+        }, intentos * 5000);
+      });
       img.setAttribute('src', Url);
       img.removeAttribute('hidden');
     }
@@ -382,6 +394,7 @@ begin
   PintarFiltros;
   Repintar;
   CargarVentasHoy;
+  TPrecarga.Calentar;
 end;
 
 // Recupera la venta guardada en sessionStorage ('venta') al volver de la pantalla de cobro

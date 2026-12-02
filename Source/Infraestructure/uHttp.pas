@@ -1,9 +1,25 @@
 unit uHttp;
 
+// Acceso a Supabase.
+//  - Usa fetch con tiempo límite de 5 s: así se sabe rápido si hay internet de verdad.
+//  - El estado de la red es GLOBAL: en cuanto una petición o la prueba periódica (Sondear)
+//    detecta que no hay internet, la app lo marca en toda la pantalla (barra naranja, "En línea /
+//    Sin conexión" de cada pantalla, navigator.onLine) sin recargar ni cambiar de pestaña.
+//    Se hace lanzando los eventos "offline" / "online" que las pantallas ya escuchan.
+//  - Tras un fallo de red, durante 30 s no se vuelve a esperar: las lecturas salen de la copia
+//    y las escrituras pasan a la cola al instante.
+//  - La prueba (Sondear) solo se hace si hace falta: con sospecha de que no hay red, o con la
+//    app a la vista y sin ninguna otra petición en los últimos 15 s (pesa ~1 KB).
+//  - Si el token venció (401) lo renueva solo con el refresh_token y repite la petición.
+//    Si el servidor rechaza el refresh_token, se cierra la sesión y se vuelve al login
+//    (la cola de pendientes NO se borra).
+//  - Las lecturas (GET) se guardan en IndexedDB; sin conexión se sirve la última copia,
+//    ajustada con lo que sigue pendiente de enviar.
+
 interface
 
 uses
-  System.SysUtils, JS, Web, WEBLib.REST;
+  System.SysUtils, JS, Web;
 
 type
   TApiResponse = class
@@ -13,131 +29,319 @@ type
     Body: string;
     DeCache: Boolean;       // True = sin conexión: son los datos de la última copia guardada
     CacheHora: string;      // hora de esa copia
+    Pendiente: Boolean;     // True = la operación quedó en la cola y se enviará sola (uSync)
   end;
 
   THttp = class
+  private
+    [async]
+    class function Enviar(const Method, Path, Body, Token: string): TApiResponse;
+    // 1 = renovado, 0 = sin red o servidor caído (se reintenta), -1 = rechazado (sesión perdida)
+    [async]
+    class function Renovar: Integer;
   public
     [async]
     class function Send(const Method, Path, Body, Token: string): TApiResponse;
     class procedure LimpiarCache;
+    // True = se supone que no hay internet: no se espera otra vez, se usa la copia o la cola
+    class function SinRedSospechada: Boolean;
+    // True = conviene comprobar la red ahora (sospecha de que no hay, o mucho rato sin contacto)
+    class function NecesitaSonda: Boolean;
+    // Prueba rápida (máx. 5 s) de si hay internet de verdad. Actualiza el estado de toda la app.
+    [async]
+    class function Sondear: Boolean;
+    // Para cuando el navegador avisa que volvió la conexión
+    class procedure RedRecuperada;
   end;
 
 implementation
 
 uses
-  uConfig;
+  uConfig, uSession, uOffline;
 
-{ ---------- copia local de las lecturas (GET) ---------- }
+const
+  MS_LECTURA = 5000;
+  MS_ESCRITURA = 5000;
+  MS_SONDA = 5000;
+  PAUSA_SIN_RED = 30000;      // tras un fallo de red, cuánto se supone que sigue caída
+  INTERVALO_SONDA = 15000;    // con internet y sin actividad: cada cuánto se comprueba que sigue
 
-procedure GuardarCache(const Clave, Cuerpo: string);
+var
+  FSinRedHasta: Double;       // momento (ms) hasta el que se supone que no hay internet
+  FUltimoContacto: Double;    // momento (ms) de la última respuesta del servidor
+
+{ ---------- utilidades ---------- }
+
+function Ahora: Double;
 begin
   asm
+    Result = Date.now();
+  end;
+end;
+
+function NavEnLinea: Boolean;
+begin
+  asm
+    Result = navigator.onLine !== false;
+  end;
+end;
+
+// navigator.onLine solo cambia cuando se desconecta la tarjeta de red; un firewall o un Wi-Fi sin
+// internet no lo cambian. Aquí se hace que también tenga en cuenta lo que detecta la app.
+procedure InstalarRed;
+begin
+  asm
+    if (window.CFRedOverride) { return; }
+    window.CFRedOverride = true;
+    window.CFSinRed = false;
     try {
-      localStorage.setItem('cf:' + Clave, Cuerpo);
-      localStorage.setItem('cf:t:' + Clave, String(Date.now()));
-    } catch (e) {}
+      var d = Object.getOwnPropertyDescriptor(Navigator.prototype, 'onLine');
+      var orig = d && d.get;
+      Object.defineProperty(navigator, 'onLine', {
+        configurable: true,
+        get: function () { return (orig ? orig.call(navigator) : true) && !window.CFSinRed; }
+      });
+    } catch (e) { }
   end;
 end;
 
-function LeerCache(const Clave: string): string;
+// Fija el estado de la red para TODA la app. Si cambia, lanza "offline" u "online" para que
+// las pantallas (que ya los escuchan) actualicen su aviso al instante.
+procedure MarcarRed(EnLinea: Boolean);
 begin
   asm
-    try { Result = localStorage.getItem('cf:' + Clave) || ''; } catch (e) { Result = ''; }
+    var antes = !window.CFSinRed;
+    window.CFSinRed = !EnLinea;
+    document.body.classList.toggle('sin-red', !EnLinea);
+    if (antes !== EnLinea) {
+      window.dispatchEvent(new Event(EnLinea ? 'online' : 'offline'));
+    }
   end;
 end;
 
-function HoraCache(const Clave: string): string;
+// Nunca falla: devuelve {status, body}. Sin red o tiempo agotado => status 0.
+function FetchJS(const Method, Url, ApiKey, Token, Body: string; Ms: Integer): TJSPromise;
 begin
   asm
-    var t = Number(localStorage.getItem('cf:t:' + Clave));
-    Result = t ? new Date(t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}) : '';
+    var h = { 'apikey': ApiKey, 'Content-Type': 'application/json' };
+    if (Token) { h['Authorization'] = 'Bearer ' + Token; }
+    if (Method === 'PATCH' || Method === 'DELETE') { h['Prefer'] = 'return=representation'; }
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, Ms);
+    var o = { method: Method, headers: h, signal: ctrl.signal, cache: 'no-store' };
+    if (Method !== 'GET' && Method !== 'DELETE') { o.body = Body; }
+    Result = fetch(Url, o).then(function (r) {
+      return r.text().then(function (t) { clearTimeout(timer); return { status: r.status, body: t }; });
+    }).catch(function () { clearTimeout(timer); return { status: 0, body: '' }; });
   end;
 end;
 
-// Marca el body con "sin-red": muestra u oculta el aviso de la barra superior
-procedure PonerSinRed(Si: Boolean);
+// Cualquier respuesta del servidor (aunque sea un error) significa que hay internet
+function SondaFetch(const Url, ApiKey: string; Ms: Integer): TJSPromise;
 begin
   asm
-    document.body.classList.toggle('sin-red', Si);
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, Ms);
+    Result = fetch(Url, { method: 'GET', headers: { 'apikey': ApiKey }, signal: ctrl.signal, cache: 'no-store' })
+      .then(function (r) { clearTimeout(timer); return { status: r.status }; })
+      .catch(function () { clearTimeout(timer); return { status: 0 }; });
   end;
 end;
+
+// Varias peticiones que vencen a la vez comparten una sola renovación
+function RefrescarFetch(const Base, ApiKey, Refresh: string): TJSPromise;
+begin
+  asm
+    if (!window.CFRefreshP) {
+      var ctrl = new AbortController();
+      var timer = setTimeout(function () { ctrl.abort(); }, 20000);
+      window.CFRefreshP = fetch(Base + '/auth/v1/token?grant_type=refresh_token', {
+        method: 'POST',
+        headers: { 'apikey': ApiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: Refresh }),
+        signal: ctrl.signal
+      }).then(function (r) {
+        return r.text().then(function (t) { clearTimeout(timer); return { status: r.status, body: t }; });
+      }).catch(function () {
+        clearTimeout(timer);
+        return { status: 0, body: '' };
+      }).then(function (x) {
+        setTimeout(function () { window.CFRefreshP = null; }, 0);
+        return x;
+      });
+    }
+    Result = window.CFRefreshP;
+  end;
+end;
+
+function HoraDe(Ms: Double): string;
+begin
+  asm
+    Result = Ms ? new Date(Ms).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}) : '';
+  end;
+end;
+
+// El servidor ya no acepta la sesión: se borra la sesión (NO los pendientes) y se vuelve al login
+procedure SesionPerdida;
+begin
+  TSession.Clear;
+  asm
+    window.location.reload();
+  end;
+end;
+
+{ ---------- THttp ---------- }
 
 class procedure THttp.LimpiarCache;
+var
+  P: TJSPromise;
 begin
+  P := TOffline.LimpiarCopia;
   asm
+    // copias antiguas en localStorage (versiones anteriores)
     Object.keys(localStorage)
       .filter(function (k) { return k.indexOf('cf:') === 0; })
       .forEach(function (k) { localStorage.removeItem(k); });
   end;
 end;
 
-{ ---------- petición ---------- }
+class function THttp.SinRedSospechada: Boolean;
+begin
+  Result := (not NavEnLinea) or (Ahora < FSinRedHasta);
+end;
+
+class function THttp.NecesitaSonda: Boolean;
+begin
+  Result := SinRedSospechada or ((Ahora - FUltimoContacto) > INTERVALO_SONDA);
+end;
+
+class procedure THttp.RedRecuperada;
+begin
+  FSinRedHasta := 0;
+  MarcarRed(True);
+end;
+
+class function THttp.Sondear: Boolean;
+var
+  Res: TJSObject;
+begin
+  Res := await(TJSObject, SondaFetch(SB_URL + '/auth/v1/health', SB_KEY, MS_SONDA));
+  Result := Integer(Res['status']) > 0;
+  if Result then
+  begin
+    FSinRedHasta := 0;
+    FUltimoContacto := Ahora;
+    MarcarRed(True);
+  end
+  else
+  begin
+    FSinRedHasta := Ahora + PAUSA_SIN_RED;
+    MarcarRed(False);
+  end;
+end;
+
+class function THttp.Enviar(const Method, Path, Body, Token: string): TApiResponse;
+var
+  Res: TJSObject;
+  Ms: Integer;
+begin
+  Result := TApiResponse.Create;
+
+  // Si hace poco falló la red no se espera otra vez el tiempo límite (el inicio de sesión sí se intenta)
+  if SinRedSospechada and (Pos('/auth/', Path) = 0) then
+  begin
+    Result.Status := 0;
+    Exit;
+  end;
+
+  if Method = 'GET' then
+    Ms := MS_LECTURA
+  else
+    Ms := MS_ESCRITURA;
+  Res := await(TJSObject, FetchJS(Method, SB_URL + Path, SB_KEY, Token, Body, Ms));
+  Result.Status := Integer(Res['status']);
+  Result.Body := string(Res['body']);
+  Result.Ok := (Result.Status >= 200) and (Result.Status < 300);
+
+  if Result.Status = 0 then
+  begin
+    FSinRedHasta := Ahora + PAUSA_SIN_RED;
+    MarcarRed(False);
+  end
+  else
+  begin
+    FSinRedHasta := 0;
+    FUltimoContacto := Ahora;
+    MarcarRed(True);
+  end;
+end;
+
+class function THttp.Renovar: Integer;
+var
+  Res: TJSObject;
+  Estado: Integer;
+begin
+  Result := -1;
+  if TSession.RefreshToken = '' then Exit;
+  Res := await(TJSObject, RefrescarFetch(SB_URL, SB_KEY, TSession.RefreshToken));
+  Estado := Integer(Res['status']);
+  if (Estado >= 200) and (Estado < 300) then
+  begin
+    TSession.Save(string(Res['body']));
+    Result := 1;
+  end
+  else if (Estado = 400) or (Estado = 401) or (Estado = 403) or (Estado = 422) then
+    Result := -1
+  else
+    Result := 0;
+end;
 
 class function THttp.Send(const Method, Path, Body, Token: string): TApiResponse;
 var
-  Req: TWebHttpRequest;
-  Xhr: TJSXMLHttpRequest;
-  Copia: string;
+  Estado: Integer;
+  Res, Rec: TJSObject;
+  P: TJSPromise;
 begin
-  Result := TApiResponse.Create;
-  Req := TWebHttpRequest.Create(nil);
-  try
-    Req.Headers.Clear;
-    Req.Headers.AddPair('apikey', SB_KEY);
-    Req.Headers.AddPair('Content-Type', 'application/json');
-    if Token <> '' then
-      Req.Headers.AddPair('Authorization', 'Bearer ' + Token);
-    if (Method = 'PATCH') or (Method = 'DELETE') then
-      Req.Headers.AddPair('Prefer', 'return=representation');
+  Result := await(TApiResponse, Enviar(Method, Path, Body, Token));
 
-    if Method = 'POST' then
-    begin
-      Req.Command := httpPOST;
-      Req.PostData := Body;
-    end
-    else if Method = 'PATCH' then
-    begin
-      Req.Command := httpPATCH;
-      Req.PostData := Body;
-    end
-    else if Method = 'DELETE' then
-      Req.Command := httpDELETE
-    else
-      Req.Command := httpGET;
-
-    Req.URL := SB_URL + Path;
-    try
-      Xhr := await(TJSXMLHttpRequest, Req.Perform);
-      Result.Status := Xhr.status;
-      Result.Body := string(Xhr.responseText);
-      Result.Ok := (Xhr.status >= 200) and (Xhr.status < 300);
-    except
-      Result.Status := 0;
-      Result.Ok := False;
-    end;
-  finally
-    Req.Free;
+  // token vencido: se renueva en silencio y se repite una vez
+  if (Result.Status = 401) and (Token <> '') then
+  begin
+    Estado := await(Integer, Renovar);
+    if Estado = 1 then
+      Result := await(TApiResponse, Enviar(Method, Path, Body, TSession.Token))
+    else if Estado = -1 then
+      SesionPerdida;
   end;
 
-  PonerSinRed(Result.Status = 0);
+  if Method <> 'GET' then Exit;
 
-  if Method = 'GET' then
+  if Result.Ok then
+    P := TOffline.GuardarCopia(Path, Result.Body)          // lectura buena: se guarda la copia
+  else if Result.Status = 0 then
   begin
-    if Result.Ok then
-      GuardarCache(Path, Result.Body)                 // lectura buena: se guarda la copia
-    else if Result.Status = 0 then
+    Res := await(TJSObject, TOffline.LeerCopia(Path));     // sin conexión: la última copia
+    if not isNull(Res['v']) then
     begin
-      Copia := LeerCache(Path);                       // sin conexión: se usa la última copia
-      if Copia <> '' then
-      begin
-        Result.Body := Copia;
-        Result.Status := 200;
-        Result.Ok := True;
-        Result.DeCache := True;
-        Result.CacheHora := HoraCache(Path);
-      end;
+      Rec := TJSObject(Res['v']);
+      Result.Body := string(Rec['v']);
+      Result.Status := 200;
+      Result.Ok := True;
+      Result.DeCache := True;
+      Result.CacheHora := HoraDe(Double(Rec['t']));
     end;
+  end;
+
+  // a lo que dice el servidor se le aplica lo que todavía no se ha enviado
+  if Result.Ok then
+  begin
+    Res := await(TJSObject, TOffline.Aplicar(Path, Result.Body));
+    if not isNull(Res['v']) then
+      Result.Body := string(Res['v']);
   end;
 end;
+
+initialization
+  InstalarRed;
 
 end.

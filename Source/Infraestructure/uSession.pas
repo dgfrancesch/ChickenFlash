@@ -8,15 +8,19 @@ type
     class procedure Save(const SessionJson: string);
     class procedure Clear;
     class function Token: string;
+    class function RefreshToken: string;
     class function UserId: string;
     class function UserName: string;
     class function IsValid: Boolean;
+    // Hay una sesión guardada, aunque el token ya haya vencido:
+    // se renueva sola cuando hay conexión (uHttp).
+    class function Existe: Boolean;
   end;
 
 implementation
 
 uses
-  JS, Web, uConfig,System.SysUtils;
+  JS, Web, uConfig, System.SysUtils;
 
 function LeerSesion: TJSObject;
 begin
@@ -46,6 +50,16 @@ begin
   O := LeerSesion;
   if Assigned(O) and O.hasOwnProperty('access_token') then
     Result := string(O['access_token']);
+end;
+
+class function TSession.RefreshToken: string;
+var
+  O: TJSObject;
+begin
+  Result := '';
+  O := LeerSesion;
+  if Assigned(O) and O.hasOwnProperty('refresh_token') then
+    Result := string(O['refresh_token']);
 end;
 
 class function TSession.UserId: string;
@@ -90,6 +104,11 @@ begin
   Vence := Double(O['expires_at']);
   Ahora := Double(TJSDate.now) / 1000;
   Result := (Vence - 30) > Ahora;
+end;
+
+class function TSession.Existe: Boolean;
+begin
+  Result := (Token <> '') and (RefreshToken <> '');
 end;
 
 end.

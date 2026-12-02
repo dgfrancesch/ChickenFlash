@@ -4,13 +4,15 @@ var CACHED_URLS = [
   $(FileList)
 ];
 
-var VERSION = "2";   // súbelo (3, 4...) para obligar a todos los dispositivos a bajar todo de nuevo
+var VERSION = "4";   // súbelo (5, 6...) para obligar a todos los dispositivos a bajar todo de nuevo
 var CACHE = CACHE_NAME + "-v" + VERSION;
+// Las fotos van en su propia caché, que NO se borra al subir VERSION: así no se vuelven a bajar
+var FOTOS = "fotos_" + CACHE_NAME;
 var ROOT = self.registration.scope;                       // p. ej. https://chickenflash.pages.dev/
 var HOME = new URL("$(ProjectHTML)", ROOT).href;          // .../index.html
 
 // Archivos que el index.html carga pero que la lista automatica de TMS puede no incluir.
-// Si alguno no existe, se ignora.
+// Si alguno no existe, se ignora. REVISA que los nombres coincidan con tu carpeta Css.
 var EXTRA_URLS = [
   "$(ProjectName).js",
   "styles.css",
@@ -19,6 +21,15 @@ var EXTRA_URLS = [
   "Css/Inventario.css",
   "Css/addProduct.css",
   "Css/secciones.css",
+  "Css/reportes.css",
+  "Css/deudas.css",
+  "Css/caja.css",
+  "Css/cobrar.css",
+  "Css/tasas.css",
+  "Css/ajustes.css",
+  "Css/historial.css",
+  "Css/conteo.css",
+  "exceljs.min.js",
   "Assets/favicon2.ico",
   "Assets/apple-touch-icon.png",
   "Assets/icon-64.png",
@@ -29,6 +40,12 @@ var EXTRA_URLS = [
 // Datos de Supabase: NO se guardan aquí, la app los guarda aparte (uHttp)
 function esApi(url) {
   return /\/(rest|auth|functions|realtime)\/v1\//.test(url);
+}
+
+// Fotos de productos (Supabase Storage). Cada foto nueva tiene otro nombre, así que una foto
+// guardada nunca cambia: se sirve de la copia y no se vuelve a pedir.
+function esFoto(url) {
+  return url.indexOf('/storage/v1/object/public/') >= 0;
 }
 
 // Cloudflare responde /index.html con una redirección a "/". Una respuesta
@@ -64,7 +81,7 @@ self.addEventListener('install', function (event) {
 self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
-      // solo borra versiones viejas de ESTA app (el origen puede alojar otras)
+      // solo borra versiones viejas de ESTA app (el origen puede alojar otras); las fotos se conservan
       return Promise.all(keys
         .filter(function (k) { return k.indexOf(CACHE_NAME) === 0 && k !== CACHE; })
         .map(function (k) { return caches.delete(k); }));
@@ -87,7 +104,7 @@ function paginaInicial() {
   });
 }
 
-// JS, CSS, iconos, fuentes, fotos: lo guardado al instante, y se actualiza detrás
+// JS, CSS, iconos, fuentes: lo guardado al instante, y se actualiza detrás
 function guardadoYActualiza(peticion) {
   return caches.open(CACHE).then(function (cache) {
     return cache.match(peticion, { ignoreSearch: true }).then(function (hit) {
@@ -100,12 +117,70 @@ function guardadoYActualiza(peticion) {
   });
 }
 
+// Pide una URL con tiempo límite (si la conexión está muerta no se queda esperando)
+function pedir(url, ms) {
+  var ctrl = new AbortController();
+  var t = setTimeout(function () { ctrl.abort(); }, ms);
+  return fetch(url, { mode: 'cors', credentials: 'omit', signal: ctrl.signal }).then(function (r) {
+    clearTimeout(t);
+    return r;
+  }, function (e) {
+    clearTimeout(t);
+    throw e;
+  });
+}
+
+// Fotos: la copia guardada manda. Solo si no está se descarga (con CORS, para que la copia no sea
+// "opaca": las opacas ocupan muchísimo más cupo en el navegador) y se guarda para siempre.
+function fotoGuardada(req) {
+  return caches.open(FOTOS).then(function (cache) {
+    return cache.match(req.url).then(function (hit) {
+      if (hit) return hit;
+      return pedir(req.url, 15000).then(function (res) {
+        if (res && res.ok) cache.put(req.url, res.clone());
+        return res;
+      }).catch(function () {
+        return fetch(req).catch(function () { return Response.error(); });
+      });
+    });
+  });
+}
+
+// La app avisa qué fotos tienen los productos: se bajan las que falten, de 2 en 2
+function bajarFotos(urls) {
+  return caches.open(FOTOS).then(function (cache) {
+    var cola = urls.slice();
+    function uno() {
+      var u = cola.shift();
+      if (!u) return Promise.resolve();
+      return cache.match(u).then(function (hit) {
+        if (hit) return;
+        return pedir(u, 20000).then(function (r) {
+          if (r && r.ok) return cache.put(u, r);
+        }).catch(function () { });
+      }).then(uno);
+    }
+    return Promise.all([uno(), uno()]);
+  });
+}
+
+self.addEventListener('message', function (event) {
+  var d = event.data || {};
+  if (d.tipo === 'fotos' && Array.isArray(d.urls) && d.urls.length) {
+    event.waitUntil(bajarFotos(d.urls));
+  }
+});
+
 self.addEventListener('fetch', function (event) {
   var req = event.request;
   if (req.method !== 'GET') return;
   if (!/^https?:/.test(req.url)) return;
   if (esApi(req.url)) return;
 
+  if (esFoto(req.url)) {
+    event.respondWith(fotoGuardada(req));
+    return;
+  }
   if (req.mode === 'navigate') {
     event.respondWith(paginaInicial());
     return;

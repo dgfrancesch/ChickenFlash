@@ -121,19 +121,21 @@ type
 procedure GuardarInterno(const Json: string; Cb: TJSFunction);
 var
   R: TResultadoVenta;
-  Ok: Boolean;
+  Ok, Pend: Boolean;
   Err: string;
 begin
   try
     R := await(TResultadoVenta, TVentasService.RegistrarVenta(Json));
     Ok := R.Ok;
     Err := R.Error;
+    Pend := R.Pendiente;
   except
     Ok := False;
     Err := 'No se pudo guardar la venta. Intenta de nuevo.';
+    Pend := False;
   end;
   asm
-    Cb(Ok, Err);
+    Cb(Ok, Err, Pend);
   end;
 end;
 
@@ -409,13 +411,42 @@ begin
         if (v) { cargarDeudores(); }
       };
 
-      var mostrarHechoDeuda = function (c) {
+         // Si la venta quedó en la cola (sin conexión), se avisa en la pantalla de venta hecha
+      var avisoPend = function (pend) {
+        if (!pend) { return; }
+        var s = document.createElement('small');
+        s.style.cssText = 'display:block;margin-top:8px;color:var(--cb-warn)';
+        s.textContent = 'Guardada sin conexi\u00f3n: se enviar\u00e1 sola al volver el internet.';
+        g('cbDoneTxt').appendChild(s);
+      };
+
+      var mostrarHechoDeuda = function (c, pend) {
         var L = [['Total', '<b>' + fa(TOTAL) + ' CUP</b>']];
         if (c.paid > 0.005) { L.push(['Abono inicial', '<b>' + fa(c.paid) + ' CUP</b>']); }
         L.push(['Queda a deuda', '<b>' + fa(-c.diff) + ' CUP</b>']);
         g('cbDoneTxt').innerHTML = L.map(function (x) { return x[0] + ': ' + x[1]; }).join('<br>') +
           '<br>Deudor: <b id="cbDoneDeudor"></b>';
         g('cbDoneTxt').querySelector('#cbDoneDeudor').textContent = deudor.nombre;
+        avisoPend(pend);
+        try { sessionStorage.removeItem('venta'); } catch (e) { }
+        g('cbMsg').textContent = '';
+        g('cbForm').classList.add('cb-hide');
+        g('cbDone').classList.remove('cb-hide');
+        root.scrollTop = 0;
+      };
+
+      var mostrarHecho = function (c, pend) {
+        var L = [['Total', '<b>' + fa(TOTAL) + ' CUP</b>']];
+        if (c.cash) { L.push(['Efectivo (CUP)', '<b>' + fa(c.cash) + ' CUP</b>']); }
+        if (c.fx) { L.push(['Divisa en efectivo', '<b>' + f(c.fx, 2) + ' ' + fxC + '</b> (' + fa(c.fxCup) + ' CUP)']); }
+        if (c.trf) { L.push(['Transferencia (CUP)', '<b>' + fa(c.trf) + ' CUP</b>']); }
+        if (c.mlc) { L.push(['MLC (transferencia)', '<b>' + f(c.mlc, 2) + ' MLC</b> (' + fa(c.mlcCup) + ' CUP)']); }
+        if (c.diff > 0.005) {
+          if (dejar) { L.push(['Vuelto dejado (ganancia)', '<b>' + fa(c.diff) + ' CUP</b>']); }
+          else { L.push(['Vuelto entregado', '<b>' + changeText(c.diff) + '</b>']); }
+        }
+        g('cbDoneTxt').innerHTML = L.map(function (x) { return x[0] + ': ' + x[1]; }).join('<br>');
+        avisoPend(pend);
         try { sessionStorage.removeItem('venta'); } catch (e) { }
         g('cbMsg').textContent = '';
         g('cbForm').classList.add('cb-hide');
@@ -524,7 +555,7 @@ begin
         root.scrollTop = 0;
       };
 
-      var confirmar = function () {
+         var confirmar = function () {
         if (guardando) { return; }
         var c = calc();
         if (!aDeuda && c.diff < -0.005) {
@@ -558,19 +589,24 @@ begin
         g('cbOk').disabled = true;
         g('cbMsg').textContent = 'Guardando...';
 
-        var pl = { id: VENTA.uid, total_cup: TOTAL, items: items, pagos: armarPagos(c) };
-        if (aDeuda) {
+        // fecha = hora real del cobro (si se envía días después, la venta conserva esta hora)
+        var pl = { id: VENTA.uid, fecha: new Date().toISOString(), total_cup: TOTAL,
+                   items: items, pagos: armarPagos(c) };
+                if (aDeuda) {
           if (deudor.nuevo) {
             pl.deudor_nuevo = { nombre: deudor.nombre, telefono: deudor.telefono || '', nota: deudor.nota || '' };
+          } else if (Number(deudor.id) < 0) {
+            // deudor creado sin conexión que todavía no existe en el servidor: se reutiliza por nombre
+            pl.deudor_nuevo = { nombre: deudor.nombre, telefono: deudor.telefono || '', nota: '', reutilizar: true };
           } else {
             pl.deudor_id = Number(deudor.id);
           }
         }
-        window.CFGuardar(JSON.stringify(pl), function (ok, error) {
+        window.CFGuardar(JSON.stringify(pl), function (ok, error, pend) {
           guardando = false;
           g('cbOk').disabled = false;
           if (!ok) { g('cbMsg').textContent = error || 'No se pudo guardar la venta.'; return; }
-          if (aDeuda) { mostrarHechoDeuda(c); } else { mostrarHecho(c); }
+          if (aDeuda) { mostrarHechoDeuda(c, pend); } else { mostrarHecho(c, pend); }
         });
       };
 

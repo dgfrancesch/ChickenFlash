@@ -242,7 +242,7 @@ begin
       };
 
       // ---------- lista ----------
-      var render = function () {
+            var render = function () {
         var total = 0, activos = 0;
         DEUDORES.forEach(function (d) { total += d.saldo; if (d.saldo > 0.005) { activos++; } });
         g('ddTotal').textContent = fa(total) + ' CUP';
@@ -268,8 +268,8 @@ begin
               var paid = x.saldo <= 0.005;
               var pct = paid ? 100 : Math.min(99, Math.round(x.pagado / x.total * 100));
               return '<div class="dd-debt">' +
-                '<div class="dd-dtop"><b>Venta #' + x.id + ' \u00b7 ' + esc(x.fecha) + '</b>' +
-                '<span class="' + (paid ? 'paid' : '') + '">' + (paid ? 'Pagada' : 'Pendiente') + '</span></div>' +
+                '<div class="dd-dtop"><b>' + (x.pendiente ? 'Venta nueva' : 'Venta #' + x.id) + ' \u00b7 ' + esc(x.fecha) + '</b>' +
+                '<span class="' + (paid ? 'paid' : '') + '">' + (paid ? 'Pagada' : (x.pendiente ? 'Por enviar' : 'Pendiente')) + '</span></div>' +
                 '<div class="dd-nums">' +
                 '<div><small>Total</small><b>' + fa(x.total) + '</b></div>' +
                 '<div><small>Pagado</small><b>' + fa(x.pagado) + '</b></div>' +
@@ -278,7 +278,7 @@ begin
                 '" style="width:' + pct + '%"></div></div><span class="dd-pct">' + pct + '%</span></div>' +
                 '<div class="dd-acts">' +
                 '<button type="button" class="dd-btn-det" data-det="' + d.id + ':' + x.id + '">Ver detalle</button>' +
-                (paid ? '' :
+                ((paid || x.pendiente) ? '' :
                   '<button type="button" class="dd-btn-ab" data-pay="abonar:' + d.id + ':' + x.id + '">Abonar</button>' +
                   '<button type="button" class="dd-btn-full" data-pay="completo:' + d.id + ':' + x.id + '">Pagar completo</button>') +
                 '</div></div>';
@@ -310,8 +310,8 @@ begin
           DEUDORES = arr.map(function (d) {
             var deudas = (d.deudas || []).map(function (x) {
               var total = Number(x.total), pagado = Number(x.pagado);
-              return {
-                id: x.id, fecha: fmtF(x.fecha), total: total, pagado: pagado,
+                           return {
+                id: x.id, pendiente: !!x.pendiente, fecha: fmtF(x.fecha), total: total, pagado: pagado,
                 saldo: Math.max(0, r2(total - pagado)),
                 items: x.items || [],
                 abonos: (x.abonos || []).map(function (a) {
@@ -342,7 +342,7 @@ begin
         g('ddDetPays').innerHTML = x.abonos.length ? x.abonos.map(function (a) {
           return '<div class="dd-row"><span>' + esc(a.fecha) + ' \u00b7 ' + esc(a.metodo) + '</span><b>' + fa(a.monto) + ' CUP</b></div>';
         }).join('') : '<div class="dd-row"><span>A\u00fan no hay abonos registrados</span><b>0 CUP</b></div>';
-        g('ddDetActs').hidden = x.saldo <= 0.005;
+                g('ddDetActs').hidden = x.saldo <= 0.005 || !!x.pendiente;
         g('ddDetail').hidden = false;
       };
 
@@ -673,6 +673,11 @@ begin
       };
       window.addEventListener('online', red);
       window.addEventListener('offline', red);
+            var alSync = function () {
+        if (!root.isConnected) { window.removeEventListener('cf-sync', alSync); return; }
+        if (!ctx) { cargar(true); cajaEstado(); }
+      };
+      window.addEventListener('cf-sync', alSync);
       red();
 
             cargar(false);
