@@ -160,7 +160,6 @@ begin
   end;
 end;
 
-// Pone la foto sobre el ícono; si no carga, se oculta y queda el ícono
 // Pone la foto sobre el ícono; si falla reintenta sola (3 veces) y aparece en cuanto carga
 procedure PonerFoto(Raiz: TJSElement; const Url: string);
 begin

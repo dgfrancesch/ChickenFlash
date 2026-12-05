@@ -84,8 +84,7 @@ begin
     var html = '<div class="db-caja-top"><div class="db-caja-ic"><svg class="db-i" viewBox="0 0 24 24">' +
       '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>' +
       '<div class="db-caja-tx"><b>' + tit + '</b><small>' + txt + '</small></div></div>' +
-      '<div class="db-caja-pend"><span>' + partes.join(' \u00b7 ') + '</span>' +
-      '<a id="cfPendRe">Reintentar</a></div>';
+      '<div class="db-caja-pend"><span>' + partes.join(' \u00b7 ') + '</span></div>';
 
     if (!b) {
       b = document.createElement('section');
@@ -95,11 +94,6 @@ begin
     if (b._h !== html) {
       b._h = html;
       b.innerHTML = html;
-      var re = b.querySelector('#cfPendRe');
-      if (re) {
-        re.style.cursor = 'pointer';
-        re.onclick = function (e) { e.preventDefault(); window.dispatchEvent(new Event('cf-reintentar')); };
-      }
     }
 
     // se coloca bajo el encabezado de la pantalla que est\u00e9 abierta
@@ -165,13 +159,6 @@ end;
 procedure TickRefrescar;
 begin
   TSync.Refrescar;
-end;
-
-// Botón "Reintentar" de la tarjeta de pendientes
-procedure TickReintentar;
-begin
-  THttp.RedRecuperada;
-  TSync.Latido;
 end;
 
 class procedure TSync.Refrescar;
@@ -317,21 +304,19 @@ end;
 
 class procedure TSync.Arrancar;
 var
-  Fn, FnOn, FnRef, FnRe: TTick;
+  Fn, FnOn, FnRef: TTick;
 begin
   Fn := @Tick;
   FnOn := @TickOnline;
   FnRef := @TickRefrescar;
-  FnRe := @TickReintentar;
   asm
     window.addEventListener('online', function () { FnOn(); });
     window.addEventListener('offline', function () { FnRef(); });
-    window.addEventListener('cf-reintentar', function () { FnRe(); });
     // al cambiar de pantalla el aviso se vuelve a colocar bajo el encabezado nuevo
     window.addEventListener('hashchange', function () { setTimeout(function () { FnRef(); }, 500); });
     // al volver a la app se comprueba la red enseguida
     document.addEventListener('visibilitychange', function () { if (!document.hidden) { Fn(); } });
-    setInterval(function () { Fn(); }, 5000);
+    setInterval(function () { Fn(); }, 3000);
     setTimeout(function () { Fn(); }, 1500);
   end;
 end;

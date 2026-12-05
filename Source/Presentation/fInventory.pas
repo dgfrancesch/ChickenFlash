@@ -493,6 +493,9 @@ begin
 end;
 
 // Relativo: Valor = +1 / -1 (un "paso"). Por libra el paso es 0,5; paquetes y unidades 1.
+// Relativo: Valor = +1 / -1 (un "paso"). Por libra el paso es 0,5; paquetes y unidades 1.
+// Al servidor se manda la DIFERENCIA (no el valor final): funciona sin conexión y no pisa
+// los cambios que haga otro equipo.
 procedure TForm3.AjustarStock(Id: Integer; Valor: Double; Relativo: Boolean);
 var
   P: TProducto;
@@ -538,15 +541,17 @@ begin
   PintarKpis;
   PintarLista;
 
-  R := await(TResultado, TInventarioService.ActualizarStock(Id, Nuevo));
+  R := await(TResultado, TInventarioService.AjustarStockDelta(Id, Nuevo - Anterior));
   if TShell.Actual <> Self then Exit;
   if not R.Ok then
   begin
-    P.Stock := Anterior;                   // si falla, vuelve al valor anterior
+    P.Stock := P.Stock - (Nuevo - Anterior);   // si falla, se deshace solo este cambio
     PintarKpis;
     PintarLista;
     MostrarAviso(R.Error);
-  end;
+  end
+  else if R.Error <> '' then
+    MostrarAviso(R.Error);                     // guardado en este equipo: se enviará solo
 end;
 
 // Activos = productos visibles; Stock bajo = visibles con stock <= LIMITE_STOCK_BAJO

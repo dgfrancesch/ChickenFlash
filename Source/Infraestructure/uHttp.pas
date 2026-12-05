@@ -52,6 +52,8 @@ type
     class function Sondear: Boolean;
     // Para cuando el navegador avisa que volvió la conexión
     class procedure RedRecuperada;
+    // Después de iniciar sesión otra vez: se vuelve a trabajar con el servidor y se envía lo pendiente
+   // class procedure SesionRestablecida;
   end;
 
 implementation
@@ -61,10 +63,11 @@ uses
 
 const
   MS_LECTURA = 5000;
-  MS_ESCRITURA = 5000;
-  MS_SONDA = 5000;
+  MS_ESCRITURA = 5000;        // funciones RPC (ventas, caja, stock...): son idempotentes y van a la cola
+  MS_ESCRITURA_LARGA = 20000; // crear/editar productos, secciones, jabas...: no se repiten solas, se les da más tiempo
+  MS_SONDA = 4000;
   PAUSA_SIN_RED = 30000;      // tras un fallo de red, cuánto se supone que sigue caída
-  INTERVALO_SONDA = 15000;    // con internet y sin actividad: cada cuánto se comprueba que sigue
+  INTERVALO_SONDA = 5000;     // con internet y sin actividad: cada cuánto se comprueba que sigue (pesa < 1 KB)
 
 var
   FSinRedHasta: Double;       // momento (ms) hasta el que se supone que no hay internet
@@ -136,15 +139,17 @@ begin
   end;
 end;
 
-// Cualquier respuesta del servidor (aunque sea un error) significa que hay internet
-function SondaFetch(const Url, ApiKey: string; Ms: Integer): TJSPromise;
+// Prueba de red barata: GET simple sin cabeceras especiales (no hay "preflight") y en modo no-cors.
+// Si el servidor contesta lo que sea (aunque sea un 401), la promesa se cumple: hay internet.
+// Si la red está caída o se agota el tiempo, falla.
+function SondaFetch(const Url: string; Ms: Integer): TJSPromise;
 begin
   asm
     var ctrl = new AbortController();
     var timer = setTimeout(function () { ctrl.abort(); }, Ms);
-    Result = fetch(Url, { method: 'GET', headers: { 'apikey': ApiKey }, signal: ctrl.signal, cache: 'no-store' })
-      .then(function (r) { clearTimeout(timer); return { status: r.status }; })
-      .catch(function () { clearTimeout(timer); return { status: 0 }; });
+    Result = fetch(Url, { method: 'GET', mode: 'no-cors', signal: ctrl.signal, cache: 'no-store' })
+      .then(function () { clearTimeout(timer); return { ok: true }; })
+      .catch(function () { clearTimeout(timer); return { ok: false }; });
   end;
 end;
 
@@ -225,8 +230,8 @@ class function THttp.Sondear: Boolean;
 var
   Res: TJSObject;
 begin
-  Res := await(TJSObject, SondaFetch(SB_URL + '/auth/v1/health', SB_KEY, MS_SONDA));
-  Result := Integer(Res['status']) > 0;
+  Res := await(TJSObject, SondaFetch(SB_URL + '/auth/v1/health', MS_SONDA));
+  Result := Boolean(Res['ok']);
   if Result then
   begin
     FSinRedHasta := 0;
@@ -256,8 +261,10 @@ begin
 
   if Method = 'GET' then
     Ms := MS_LECTURA
+  else if Pos('/rpc/', Path) > 0 then
+    Ms := MS_ESCRITURA
   else
-    Ms := MS_ESCRITURA;
+    Ms := MS_ESCRITURA_LARGA;
   Res := await(TJSObject, FetchJS(Method, SB_URL + Path, SB_KEY, Token, Body, Ms));
   Result.Status := Integer(Res['status']);
   Result.Body := string(Res['body']);

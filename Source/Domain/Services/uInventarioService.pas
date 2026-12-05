@@ -110,6 +110,11 @@ type
     class function OcultarAgotados: TResultado;
     [async]
     class function ActualizarStock(Id: Integer; Stock: Double): TResultado;
+        // Cambia el stock en +/- Delta. Pasa por la cola ordenada (uSync): funciona sin conexión,
+    // no se duplica al reenviar y dos equipos no se pisan (se envía la diferencia, no el valor final).
+    // Si quedó pendiente: Ok = True y Error trae el aviso "Sin conexión...".
+    [async]
+    class function AjustarStockDelta(Id: Integer; Delta: Double): TResultado;
     [async]
     class function CrearSeccion(const Nombre: string; Orden: Integer; Activa: Boolean): TResultado;
     [async]
@@ -136,7 +141,7 @@ type
 implementation
 
 uses
-  uSession, uConfig;
+  uSession, uConfig, uSync;
 
 const
   // Valores que acepta productos.tipo_venta en la BD
@@ -161,6 +166,25 @@ function UrlEnc(const S: string): string;
 begin
   asm
     Result = encodeURIComponent(S);
+  end;
+end;
+
+// Identificador único de cada cambio de stock: si se reenvía, el servidor lo ignora
+function NuevoUuid: string;
+begin
+  asm
+    Result = (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
+      : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (ch) {
+          var r = Math.random() * 16 | 0;
+          return (ch === 'x' ? r : (r & 3 | 8)).toString(16);
+        });
+  end;
+end;
+
+function HoraIso: string;
+begin
+  asm
+    Result = new Date().toISOString();
   end;
 end;
 
@@ -596,6 +620,34 @@ begin
     TJSJSON.stringify(O), Token));
   Result.Ok := R.Ok;
   if not R.Ok then
+    Result.Error := MensajeError(R);
+end;
+
+class function TInventarioService.AjustarStockDelta(Id: Integer; Delta: Double): TResultado;
+var
+  O: TJSObject;
+  R: TApiResponse;
+begin
+  Result := TResultado.Create;
+  Delta := Round(Delta * 1000) / 1000;
+  if Delta = 0 then
+  begin
+    Result.Ok := True;
+    Exit;
+  end;
+
+  O := TJSObject.new;
+  O['p_op_id'] := NuevoUuid;
+  O['p_producto_id'] := Id;
+  O['p_delta'] := Delta;
+  O['p_hora'] := HoraIso;
+  R := await(TApiResponse, TSync.Escribir('stock', '/rest/v1/rpc/ajustar_stock',
+    TJSJSON.stringify(O)));
+
+  Result.Ok := R.Ok;
+  if R.Pendiente then
+    Result.Error := 'Sin conexión: el cambio se enviará solo al volver el internet.'
+  else if not R.Ok then
     Result.Error := MensajeError(R);
 end;
 // Oculta (tienda y vender) todo producto con stock <= 0, en una sola petición

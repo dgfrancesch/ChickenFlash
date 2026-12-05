@@ -306,6 +306,10 @@ begin
           } else if (tipo === 'caja_quitar') {
             it.fecha = Date.now();
             it.mov_id = Number(b.p_id) || 0;
+          } else if (tipo === 'stock') {
+            it.fecha = ms(b.p_hora);
+            it.producto = Number(b.p_producto_id) || 0;
+            it.delta = Number(b.p_delta) || 0;
           } else {
             it.fecha = Date.now();
           }
@@ -393,12 +397,15 @@ begin
             }
 
             var arr = obj;
-            if (!Array.isArray(arr) || !ventas.length) { return cuerpo; }
+            var stocks = pend.filter(function (x) { return x.tipo === 'stock'; });
+            if (!Array.isArray(arr) || (!ventas.length && !(esP && stocks.length))) { return cuerpo; }
             if (esP) {
               var resta = {};
               ventas.forEach(function (x) {
                 (x.efecto || []).forEach(function (e) { resta[e.p] = (resta[e.p] || 0) + e.c; });
               });
+              // ajustes de stock pendientes: una entrada suma stock y una salida lo resta
+              stocks.forEach(function (x) { resta[x.producto] = (resta[x.producto] || 0) - x.delta; });
               arr.forEach(function (p) {
                 if (resta[p.id]) { p.stock = Math.round((Number(p.stock) - resta[p.id]) * 1000) / 1000; }
               });
