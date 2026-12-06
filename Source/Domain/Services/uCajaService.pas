@@ -46,10 +46,12 @@ begin
     Result := '/rest/v1/rpc/caja_historial?p_limite=' + IntToStr(StrToIntDef(Copy(Nombre, 11, 10), 30))
   else if Copy(Nombre, 1, 8) = 'detalle:' then
     Result := '/rest/v1/rpc/caja_detalle?p_id=' + IntToStr(StrToIntDef(Copy(Nombre, 9, 10), 0))
+  else if Copy(Nombre, 1, 8) = 'reporte:' then
+    Result := '/rest/v1/rpc/caja_reporte_mes?p_anio=' + IntToStr(StrToIntDef(Copy(Nombre, 9, 4), 0)) +
+      '&p_mes=' + IntToStr(StrToIntDef(Copy(Nombre, 14, 2), 0))
   else
     Result := '';
 end;
-
 // Tipo en la cola de las funciones que se pueden hacer sin conexión ('' = solo con conexión)
 function TipoDe(const Funcion: string): string;
 begin

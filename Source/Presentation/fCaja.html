@@ -161,8 +161,15 @@
     </div>
   </div>
 
-  <!-- HISTORIAL -->
+   <!-- HISTORIAL -->
   <div class="cj-col" id="cjTabHist" hidden>
+    <section class="cj-card" id="cjRepCard">
+      <div class="cj-head"><h2>Reportes del mes</h2><span>Excel</span></div>
+      <div class="cj-btnrow">
+        <button type="button" class="cj-sec" id="cjRepAct" style="flex:1">Mes actual</button>
+        <button type="button" class="cj-sec" id="cjRepPas" style="flex:1">Mes pasado</button>
+      </div>
+    </section>
     <div class="cj-hist" id="cjHistList"></div>
     <section class="cj-card" id="cjHistDet" hidden>
       <div class="cj-head">
@@ -173,7 +180,6 @@
       <div class="cj-why" id="cjHistWhy" hidden></div>
     </section>
   </div>
- </div>
 
  <div class="cj-toast" id="cjToast" hidden>
    <svg class="cj-i"><use href="#cj-check"/></svg><span id="cjToastTxt">Listo</span>

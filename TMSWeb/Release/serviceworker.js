@@ -54,7 +54,7 @@ var CACHED_URLS = [
   "styles.css"
 ];
 
-var VERSION = "4";   // súbelo (5, 6...) para obligar a todos los dispositivos a bajar todo de nuevo
+var VERSION = "6";   // súbelo (5, 6...) para obligar a todos los dispositivos a bajar todo de nuevo
 var CACHE = CACHE_NAME + "-v" + VERSION;
 // Las fotos van en su propia caché, que NO se borra al subir VERSION: así no se vuelven a bajar
 var FOTOS = "fotos_" + CACHE_NAME;
@@ -84,7 +84,19 @@ var EXTRA_URLS = [
   "Assets/apple-touch-icon.png",
   "Assets/icon-64.png",
   "Assets/icon-256.png",
-  "Assets/icon-512.png"
+  "Assets/icon-512.png",
+  "fCaja.html",
+  "fDashboard.html",
+  "fInventory.html",
+  "fAjustes.html",
+  "fAddProduct.html",
+  "fCobrar.html",
+  "fConteo.html",
+  "fDeudas.html",
+  "fHistorial.html",
+  "fReportes.html",
+  "fSecciones.html",
+  "fTasas.html"
 ];
 
 // Datos de Supabase: NO se guardan aquí, la app los guarda aparte (uHttp)
