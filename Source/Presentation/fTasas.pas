@@ -227,6 +227,26 @@ begin
     window.location.hash := '/vender';   // abierto directo por URL: no hay a dónde volver
 end;
 
+// Indicador En línea / Sin conexión (igual que en Deudas)
+procedure InstalarRed;
+begin
+  asm
+    var red = function () {
+      var e = document.getElementById('tsNet');
+      if (!e) {                                   // ya saliste de la pantalla
+        window.removeEventListener('online', red);
+        window.removeEventListener('offline', red);
+        return;
+      }
+      e.textContent = navigator.onLine ? 'En l\u00ednea' : 'Sin conexi\u00f3n';
+      e.classList.toggle('ts-off', !navigator.onLine);
+    };
+    window.addEventListener('online', red);
+    window.addEventListener('offline', red);
+    red();
+  end;
+end;
+
 procedure TForm7.WebFormCreate(Sender: TObject);
 begin
   TNavegacion.Registrar(Self);
@@ -237,6 +257,7 @@ begin
   El('tsChips').addEventListener('click', @AlClicChip);
   El('tsAtras').addEventListener('click', @AlClicAtras);
 
+  InstalarRed;
   ElegirBase;
   Pintar(TTasas.Guardada);               // sale al instante con lo guardado (sirve offline)
   Actualizar(False);                     // y consulta en segundo plano

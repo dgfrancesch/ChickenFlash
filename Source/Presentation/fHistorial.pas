@@ -435,6 +435,33 @@ begin
   Pintar;
 end;
 
+// Evita que el teclado se abra solo: el input nace readonly y se libera al tocarlo
+procedure QuitarFocoBusca;
+begin
+  asm
+    var inp = document.getElementById('hvBusca');
+    if (!inp) { return; }
+    inp.readOnly = true;
+    inp.blur();
+
+    var liberar = function () {
+      if (inp.readOnly) {
+        inp.readOnly = false;
+        inp.focus();            // abre el teclado solo cuando el usuario toca
+      }
+    };
+    inp.addEventListener('pointerdown', liberar);
+    inp.addEventListener('blur', function () { inp.readOnly = true; });
+
+    // El framework puede enfocar después de crear el form: se quita otra vez
+    [0, 100, 300, 600].forEach(function (ms) {
+      setTimeout(function () {
+        if (document.activeElement === inp) { inp.blur(); }
+      }, ms);
+    });
+  end;
+end;
+
 procedure TForm9.WebFormCreate(Sender: TObject);
 begin
   TNavegacion.Registrar(Self);
@@ -443,6 +470,7 @@ begin
   IniciarEstado;
   El('hvRoot').addEventListener('click', @AlClic);
   El('hvBusca').addEventListener('input', @AlBuscar);
+  QuitarFocoBusca;
   Cargar; // por defecto: filtro "Hoy"
 end;
 

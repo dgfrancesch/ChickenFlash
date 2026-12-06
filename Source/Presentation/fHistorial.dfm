@@ -45,6 +45,7 @@ object Form9: TForm9
     Top = 0
     Width = 96
     Height = 25
+    TabStop = False
     ChildOrder = 3
     ElementID = 'hvBusca'
     ElementFont = efCSS

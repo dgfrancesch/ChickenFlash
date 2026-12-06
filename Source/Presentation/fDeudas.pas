@@ -686,6 +686,36 @@ begin
   end;
 end;
 
+// Evita que el teclado se abra solo: el input nace readonly y se libera al tocarlo
+procedure QuitarFocoBusca;
+begin
+  asm
+    var todos = document.querySelectorAll('[id="dd"]');
+    var root = todos.length ? todos[todos.length - 1] : null;
+    if (!root) { return; }
+    var inp = root.querySelector('[id="ddBusca"]');
+    if (!inp) { return; }
+
+    inp.readOnly = true;
+    inp.blur();
+
+    inp.addEventListener('pointerdown', function () {
+      if (inp.readOnly) {
+        inp.readOnly = false;
+        inp.focus();            // el teclado se abre solo cuando el usuario toca
+      }
+    });
+    inp.addEventListener('blur', function () { inp.readOnly = true; });
+
+    // Si el framework enfoca después de crear el form, se quita otra vez
+    [0, 100, 300, 600].forEach(function (ms) {
+      setTimeout(function () {
+        if (document.activeElement === inp) { inp.blur(); }
+      }, ms);
+    });
+  end;
+end;
+
 procedure TForm11.WebFormCreate(Sender: TObject);
 var
   T: TTasasCup;
@@ -704,6 +734,7 @@ begin
   PonerTasasD(T.EfUsd, T.EfEur, T.EfMlc, T.ManUsd, T.ManEur, T.ManMlc, Estado, T.Origen = 'ejemplo');
   PonerPuentes;
   InstalarDeudas;
+  QuitarFocoBusca;
   ActualizarTasas;
 end;
 

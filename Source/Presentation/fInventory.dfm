@@ -441,6 +441,7 @@ object Form3: TForm3
     Top = 150
     Width = 96
     Height = 25
+    TabStop = False
     ChildOrder = 32
     ElementID = 'edtInvBuscar'
     ElementFont = efCSS

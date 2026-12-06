@@ -289,6 +289,7 @@ object Form11: TForm11
     Top = 90
     Width = 96
     Height = 25
+    TabStop = False
     ChildOrder = 20
     ElementID = 'ddBusca'
     ElementFont = efCSS

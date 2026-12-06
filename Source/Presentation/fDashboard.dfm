@@ -125,6 +125,7 @@ object Form2: TForm2
     Top = 30
     Width = 96
     Height = 25
+    TabStop = False
     ChildOrder = 9
     ElementID = 'edtBuscar'
     ElementFont = efCSS
