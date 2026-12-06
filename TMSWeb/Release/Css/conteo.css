@@ -64,3 +64,20 @@
   background:var(--secondary);color:var(--on-secondary);font:800 14px var(--font-body)}
 .cv-use .cv-i{width:17px;height:17px}
 .cv-use:active{transform:scale(.99)}
+
+/* ===== Conteo de billetes: escritorio ===== */
+@media (min-width:900px){
+  /* Solo cambio max-width y padding superior/laterales; el padding-bottom original se conserva */
+  .cv-app{
+    max-width:1000px;
+    padding-top:24px;padding-left:24px;padding-right:24px;
+  }
+
+  /* Billetes en 2 columnas */
+  .cv-list{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;align-items:start}
+}
+
+@media (min-width:1400px){
+  .cv-app{max-width:1100px}
+  .cv-list{grid-template-columns:repeat(3,1fr)}
+}

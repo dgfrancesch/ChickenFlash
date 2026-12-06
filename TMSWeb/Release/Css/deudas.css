@@ -212,3 +212,37 @@
 .dd-caja[hidden],.dd-caja a[hidden]{display:none!important}
 .dd-caja b{font-size:13px}
 .dd-caja a{align-self:flex-start;font-weight:700;text-decoration:underline;color:inherit}
+
+/* ===== Deudas: escritorio ===== */
+@media (min-width:900px){
+  /* Pantalla principal: no toco padding-bottom para conservar el espacio de la barra inferior */
+  #ddMain{
+    max-width:1100px;padding-top:24px;padding-left:24px;padding-right:24px;
+    display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start;
+  }
+  #ddMain>.dd-top,
+  #ddMain>.dd-aviso,
+  #ddMain>.dd-caja,
+  #ddMain>.dd-hero,
+  #ddMain>.dd-list{grid-column:1/-1}
+
+  /* Buscador a la izquierda, chips a la derecha */
+  #ddMain>.dd-search{grid-column:1}
+  #ddMain>.dd-chips{grid-column:2;align-self:center}
+
+  /* Deudores en 2 columnas */
+  .dd-list{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;align-items:start}
+
+  /* Detalle de deuda: ventana centrada en vez de hoja inferior */
+  .dd-modal{align-items:center}
+  .dd-sheet{max-width:560px;border:1px solid var(--dd-line);border-radius:22px}
+  .dd-handle{display:none}
+
+  /* Pantalla de abono: formulario centrado */
+  #ddPayView{max-width:640px;padding-top:24px}
+}
+
+@media (min-width:1400px){
+  #ddMain{max-width:1280px}
+  .dd-list{grid-template-columns:repeat(3,1fr)}
+}

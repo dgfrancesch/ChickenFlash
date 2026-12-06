@@ -81,3 +81,25 @@
   background:rgba(251,146,60,.16);border:1px solid rgba(251,146,60,.4);color:var(--rp-warn)}
 .rp-pill.crit{background:rgba(185,28,28,.24);border-color:rgba(248,113,113,.45);color:#fca5a5}
 .rp-pill.soft{background:var(--rp-field);border-color:var(--rp-line);color:var(--rp-mut)}
+
+/* ===== Reportes: escritorio ===== */
+@media (min-width:900px){
+  .rp-box{
+    max-width:1100px;
+    padding:24px 24px 140px;
+    display:block;
+    column-count:2;column-gap:12px;
+  }
+  .rp-box>*{margin-bottom:12px}
+
+  /* Cabecera, aviso, selector y KPIs ocupan todo el ancho */
+  .rp-top,.rp-aviso,.rp-seg,.rp-kpis{column-span:all}
+  .rp-seg{max-width:420px}
+
+  /* Cada tarjeta se queda entera en su columna */
+  .rp-card{break-inside:avoid}
+}
+
+@media (min-width:1400px){
+  .rp-box{max-width:1280px;column-count:3}
+}
