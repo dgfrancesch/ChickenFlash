@@ -192,6 +192,7 @@
         <DCCReference Include="Source\Infraestructure\uOffline.pas"/>
         <DCCReference Include="Source\Infraestructure\uSync.pas"/>
         <DCCReference Include="Source\Infraestructure\uPrecarga.pas"/>
+        <DCCReference Include="Source\Infraestructure\uReLogin.pas"/>
         <None Include="index.html"/>
         <None Include="Manifest.json"/>
         <None Include="serviceworker.js"/>

@@ -66,14 +66,34 @@ function guardar(cache, url) {
   });
 }
 
+// Archivos que el index.html enlaza (CSS, JS, iconos, fuentes...): se descubren solos, así no
+// hace falta adivinar nombres. Solo los del mismo sitio.
+function descubrir() {
+  return fetch(ROOT, { cache: 'reload' }).then(function (r) { return r.text(); }).then(function (html) {
+    var out = [];
+    var re = /(?:href|src)\s*=\s*["']([^"'#]+?\.(?:css|js|png|jpe?g|svg|ico|webp|gif|woff2?|ttf|json))(?:\?[^"']*)?["']/gi;
+    var m;
+    while ((m = re.exec(html))) {
+      try {
+        var u = new URL(m[1], ROOT).href;
+        if (u.indexOf(ROOT) === 0) out.push(u);
+      } catch (e) { }
+    }
+    return out;
+  }).catch(function () { return []; });
+}
+
 self.addEventListener('install', function (event) {
   event.waitUntil(
-    caches.open(CACHE).then(function (cache) {
-      var urls = CACHED_URLS.filter(function (url) {
-        return url.indexOf('Source/') !== 0;
-      }).concat(EXTRA_URLS, [ROOT, HOME]);
-      // uno por uno: si un archivo falla, los demás se guardan igual
-      return Promise.all(urls.map(function (url) { return guardar(cache, url); }));
+    descubrir().then(function (extra) {
+      return caches.open(CACHE).then(function (cache) {
+        var urls = CACHED_URLS.filter(function (url) {
+          return url.indexOf('Source/') !== 0;
+        }).concat(EXTRA_URLS, extra, [ROOT, HOME]);
+        // sin repetidos; uno por uno: si un archivo falla, los demás se guardan igual
+        urls = urls.filter(function (u, i) { return urls.indexOf(u) === i; });
+        return Promise.all(urls.map(function (url) { return guardar(cache, url); }));
+      });
     }).then(function () { return self.skipWaiting(); })
   );
 });

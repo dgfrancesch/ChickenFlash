@@ -53,7 +53,7 @@ type
     // Para cuando el navegador avisa que volvió la conexión
     class procedure RedRecuperada;
     // Después de iniciar sesión otra vez: se vuelve a trabajar con el servidor y se envía lo pendiente
-   // class procedure SesionRestablecida;
+    class procedure SesionRestablecida;
   end;
 
 implementation
@@ -186,12 +186,24 @@ begin
   end;
 end;
 
-// El servidor ya no acepta la sesión: se borra la sesión (NO los pendientes) y se vuelve al login
+// True = el servidor ya no acepta la sesión guardada: hay que iniciar sesión otra vez
+function SesionVencida: Boolean;
+begin
+  asm
+    Result = window.CFSesionVencida === true;
+  end;
+end;
+
+// El servidor ya no acepta la sesión (por ejemplo pasaron las 12 h). NO se cierra la app ni se
+// pierde nada: sigue trabajando como si no hubiera conexión (copia local y cola de pendientes)
+// y se le pide al usuario que inicie sesión; al hacerlo, lo pendiente se envía solo.
 procedure SesionPerdida;
 begin
-  TSession.Clear;
   asm
-    window.location.reload();
+    if (!window.CFSesionVencida) {
+      window.CFSesionVencida = true;
+      window.dispatchEvent(new Event('cf-sesion-vencida'));
+    }
   end;
 end;
 
@@ -212,12 +224,25 @@ end;
 
 class function THttp.SinRedSospechada: Boolean;
 begin
-  Result := (not NavEnLinea) or (Ahora < FSinRedHasta);
+  // con la sesión vencida se trabaja igual que sin conexión hasta que el usuario inicie sesión
+  Result := SesionVencida or (not NavEnLinea) or (Ahora < FSinRedHasta);
 end;
 
 class function THttp.NecesitaSonda: Boolean;
 begin
-  Result := SinRedSospechada or ((Ahora - FUltimoContacto) > INTERVALO_SONDA);
+  if SesionVencida then
+    Result := False                       // no tiene sentido probar la red: primero hay que iniciar sesión
+  else
+    Result := SinRedSospechada or ((Ahora - FUltimoContacto) > INTERVALO_SONDA);
+end;
+
+class procedure THttp.SesionRestablecida;
+begin
+  asm
+    window.CFSesionVencida = false;
+  end;
+  FSinRedHasta := 0;
+  MarcarRed(True);
 end;
 
 class procedure THttp.RedRecuperada;
@@ -318,7 +343,12 @@ begin
     if Estado = 1 then
       Result := await(TApiResponse, Enviar(Method, Path, Body, TSession.Token))
     else if Estado = -1 then
+    begin
       SesionPerdida;
+      // la lectura sale de la copia y la escritura pasa a la cola, igual que sin conexión
+      Result.Status := 0;
+      Result.Ok := False;
+    end;
   end;
 
   if Method <> 'GET' then Exit;
