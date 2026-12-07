@@ -92,11 +92,13 @@ begin
 end;
 
 // "hoy" y "ayer" se filtran en el servidor; efectivo/transfer se filtran en el cliente
+// "hoy" y "ayer" se filtran en el servidor; efectivo/transfer se filtran en el cliente
+// (misma ruta que RutaHistorial de uPrecarga: si cambias una, cambia la otra)
 function Ruta(const Filtro: string): string;
 begin
   asm
-       var q = '/rest/v1/ventas?select=id,fecha,total_cup,estado,nota,usuario_id,cierre_id,motivo_anulacion,' +
-            'venta_items(nombre,cantidad,subtotal_cup),' +
+    var q = '/rest/v1/ventas?select=id,fecha,total_cup,estado,nota,usuario_id,cierre_id,motivo_anulacion,' +
+            'venta_items(producto_id,nombre,cantidad,subtotal_cup),' +
             'pagos(metodo,moneda,monto,monto_cup,creado_en),' +
             'deudas(estado,deudores(nombre))' +
             '&order=fecha.desc&limit=500';
@@ -253,7 +255,11 @@ begin
           } else if (falta < -0.5) {
             tags += `<span class="hv-tag ok">Vuelto dejado ${fmt(-falta)}</span>`;
           }
-          if (v.cierre_id == null) { tags += `<span class="hv-tag pend">Sin caja aún</span>`; }
+          if (v.pendiente) {
+            tags += `<span class="hv-tag pend">Por enviar</span>`;
+          } else if (v.cierre_id == null) {
+            tags += `<span class="hv-tag pend">Sin caja aún</span>`;
+          }
         }
 
         var quien = h.perf[v.usuario_id] || "";
@@ -348,23 +354,45 @@ end;
 [async]
 procedure Anular(const Id, Motivo: string);
 var
-  R: TResultadoCaja;
-  Body: string;
+  R: TResultadoAnular;
 begin
   asm
-    window.__hv.busy = true;
-    window.__hv.msg = '';
-    Body = JSON.stringify({ p_id: Id, p_motivo: Motivo ? Motivo : null });
+    var h = window.__hv;
+    h.busy = true;
+    h.msg = '';
+    // datos de la venta para que la copia local ajuste stock, caja y deudas sin conexion
+    var v = h.ventas.filter(function (q) { return q.id === Id; })[0] || {};
+    var uno = function (x) { return Array.isArray(x) ? (x[0] || null) : (x || null); };
+    window.CFAnularInfo = window.CFAnularInfo || {};
+    window.CFAnularInfo[Id] = {
+      fecha: v.fecha ? new Date(v.fecha).getTime() : 0,
+      total: Number(v.total_cup) || 0,
+      deuda: !!uno(v.deudas),
+      efecto: (v.venta_items || []).filter(function (i) { return i.producto_id != null; }).map(function (i) {
+        return { p: Number(i.producto_id), c: Number(i.cantidad) || 0, s: Number(i.subtotal_cup) || 0 };
+      }),
+      pagos: (v.pagos || []).map(function (p) {
+        var m = Number(p.monto) || 0;
+        return { metodo: p.metodo, moneda: p.moneda || 'CUP', monto: m,
+                 tasa_cup: m > 0 ? (Number(p.monto_cup) || 0) / m : 1 };
+      })
+    };
   end;
   Pintar;
-  R := await(TResultadoCaja, TCajaService.Ejecutar('anular_venta', Body));
+  R := await(TResultadoAnular, THistorialService.Anular(Id, Motivo));
   if R.Ok then
-    PonerMensaje('Venta eliminada. El stock volvió al inventario.', False)
+  begin
+    if R.Pendiente then
+      PonerMensaje('Venta eliminada. Se enviará al servidor cuando vuelva el internet.', False)
+    else
+      PonerMensaje('Venta eliminada. El stock volvió al inventario.', False);
+  end
   else
     PonerMensaje(R.Error, True);
   asm
     window.__hv.busy = false;
     window.__hv.del = null;
+    if (window.CFAnularInfo) { delete window.CFAnularInfo[Id]; }
   end;
   Cargar;
 end;
@@ -462,7 +490,17 @@ begin
   end;
 end;
 
+type
+  TTick = procedure;
+
+procedure RecargarSync;
+begin
+  Cargar;
+end;
+
 procedure TForm9.WebFormCreate(Sender: TObject);
+var
+  Fn: TTick;
 begin
   TNavegacion.Registrar(Self);
   TShell.Activar('mas');
@@ -471,6 +509,18 @@ begin
   El('hvRoot').addEventListener('click', @AlClic);
   El('hvBusca').addEventListener('input', @AlBuscar);
   QuitarFocoBusca;
+
+  // al terminar de enviarse la cola, el historial se vuelve a leer
+  Fn := @RecargarSync;
+  asm
+    if (window.__hvSync) { window.removeEventListener('cf-sync', window.__hvSync); }
+    window.__hvSync = function () {
+      if (!document.getElementById('hvRoot')) { return; }
+      Fn();
+    };
+    window.addEventListener('cf-sync', window.__hvSync);
+  end;
+
   Cargar; // por defecto: filtro "Hoy"
 end;
 

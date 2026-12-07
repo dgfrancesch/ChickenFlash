@@ -33,11 +33,11 @@ uses
   uReportesService in 'Source\Domain\Services\uReportesService.pas',
   fCaja in 'Source\Presentation\fCaja.pas' {Form13: TWebForm} {*.html},
   uCajaService in 'Source\Domain\Services\uCajaService.pas',
-  uHistorialService in 'Source\Infraestructure\uHistorialService.pas',
   uOffline in 'Source\Infraestructure\uOffline.pas',
   uSync in 'Source\Infraestructure\uSync.pas',
   uPrecarga in 'Source\Infraestructure\uPrecarga.pas',
-  uReLogin in 'Source\Infraestructure\uReLogin.pas';
+  uReLogin in 'Source\Infraestructure\uReLogin.pas',
+  uHistorialService in 'Source\Domain\Services\uHistorialService.pas';
 
 {$R *.res}
 

@@ -103,7 +103,7 @@ end;
 
 type
   TCargarFn = procedure(Cb: TJSFunction);
-  TPagarFn = procedure(DeudaId: Integer; const PagosJson: string; Cb: TJSFunction);
+  TPagarFn = procedure(DeudaId: Integer; const VentaId, PagosJson: string; Cb: TJSFunction);
 
 [async]
 procedure CargarInterno(Cb: TJSFunction);
@@ -133,31 +133,33 @@ begin
 end;
 
 [async]
-procedure PagarInterno(DeudaId: Integer; const PagosJson: string; Cb: TJSFunction);
+procedure PagarInterno(DeudaId: Integer; const VentaId, PagosJson: string; Cb: TJSFunction);
 var
   R: TResultadoPago;
-  Ok: Boolean;
+  Ok, Pend: Boolean;
   Err: string;
   Restante: Double;
 begin
+  Pend := False;
   try
-    R := await(TResultadoPago, TDeudasService.Pagar(DeudaId, PagosJson));
+    R := await(TResultadoPago, TDeudasService.Pagar(DeudaId, VentaId, PagosJson));
     Ok := R.Ok;
     Err := R.Error;
     Restante := R.Restante;
+    Pend := R.Pendiente;
   except
     Ok := False;
     Err := 'No se pudo registrar el pago. Revisa el historial antes de reintentar.';
     Restante := 0;
   end;
   asm
-    Cb(Ok, Err, Restante);
+    Cb(Ok, Err, Restante, Pend);
   end;
 end;
 
-procedure PagarPuente(DeudaId: Integer; const PagosJson: string; Cb: TJSFunction);
+procedure PagarPuente(DeudaId: Integer; const VentaId, PagosJson: string; Cb: TJSFunction);
 begin
-  PagarInterno(DeudaId, PagosJson, Cb);
+  PagarInterno(DeudaId, VentaId, PagosJson, Cb);
 end;
 
 [async]
@@ -214,6 +216,12 @@ begin
 
       var DEUDORES = [], filtro = 'saldo', term = '', openId = null;
              var cajaCerrada = false;
+              var ultimoPend = false;   // el ultimo abono quedo en la cola de pendientes
+      var cupDe = function (pagos) {
+        var s = 0;
+        pagos.forEach(function (p) { s += p.monto * p.tasa_cup; });
+        return Math.round(s * 100) / 100;
+      };
       var det = null, ctx = null, fxC = 'USD', guardando = false, avisoT = 0;
       var chC = 'CUP', man = null, dejar = false;   // vuelto: moneda, reparto a mano, lo deja
       var t0 = window.CFDTasas || {};
@@ -243,19 +251,22 @@ begin
 
       // ---------- lista ----------
       // Deudas cobrables de un deudor (sin las "por enviar"), de la más vieja a la más nueva
-var pagables = function (d) {
-  return d.deudas.filter(function (x) { return x.saldo > 0.005 && !x.pendiente; })
-    .sort(function (a, b) { return a.id - b.id; });
-};
+      var pagables = function (d) {
+        return d.deudas.filter(function (x) { return x.saldo > 0.005; })
+          .sort(function (a, b) {
+            return (a.pendiente ? 1 : 0) - (b.pendiente ? 1 : 0) || (a.pendiente ? b.id - a.id : a.id - b.id);
+          });
+      };
 // Deuda "virtual" que agrupa todas las del deudor
 var generalDe = function (d) {
   var L = pagables(d), s = 0;
   L.forEach(function (x) { s += x.saldo; });
   return { id: 0, general: true, saldo: r2(s), deudas: L };
 };
-var etq = function (d, x) {
-  return d.nombre + ' \u00b7 ' + (x.general ? 'Todas las deudas (' + x.deudas.length + ')' : 'Venta #' + x.id);
-};
+      var etq = function (d, x) {
+        return d.nombre + ' \u00b7 ' + (x.general ? 'Todas las deudas (' + x.deudas.length + ')'
+          : (x.pendiente ? 'Venta nueva' : 'Venta #' + x.id));
+      };
 var genBtns = function (d) {
   var cnt = pagables(d).length;
   if (cnt < 2) { return ''; }
@@ -263,56 +274,56 @@ var genBtns = function (d) {
     '<button type="button" class="dd-btn-ab" data-pay="abonar:' + d.id + ':0">Abonar general</button>' +
     '<button type="button" class="dd-btn-full" data-pay="completo:' + d.id + ':0">Pagar todo</button></div>';
 };
-          var render = function () {
-  var total = 0, activos = 0;
-  DEUDORES.forEach(function (d) { total += d.saldo; if (d.saldo > 0.005) { activos++; } });
-  g('ddTotal').textContent = fa(total) + ' CUP';
-  g('ddCount').textContent = activos + (activos === 1 ? ' deudor' : ' deudores');
+               var render = function () {
+        var total = 0, activos = 0;
+        DEUDORES.forEach(function (d) { total += d.saldo; if (d.saldo > 0.005) { activos++; } });
+        g('ddTotal').textContent = fa(total) + ' CUP';
+        g('ddCount').textContent = activos + (activos === 1 ? ' deudor' : ' deudores');
 
-  var q = term.trim().toLowerCase();
-  var vis = DEUDORES.filter(function (d) {
-    var okF = filtro === 'saldo' ? d.saldo > 0.005 : (filtro === 'pagadas' ? d.saldo <= 0.005 : true);
-    return okF && (!q || d.nombre.toLowerCase().indexOf(q) >= 0);
-  });
-  if (!vis.length) {
-    g('ddList').innerHTML = '<div class="dd-empty">No hay deudores que coincidan con este filtro.</div>';
-    return;
-  }
+        var q = term.trim().toLowerCase();
+        var vis = DEUDORES.filter(function (d) {
+          var okF = filtro === 'saldo' ? d.saldo > 0.005 : (filtro === 'pagadas' ? d.saldo <= 0.005 : true);
+          return okF && (!q || d.nombre.toLowerCase().indexOf(q) >= 0);
+        });
+        if (!vis.length) {
+          g('ddList').innerHTML = '<div class="dd-empty">No hay deudores que coincidan con este filtro.</div>';
+          return;
+        }
 
-  g('ddList').innerHTML = vis.map(function (d) {
-    var pend = d.deudas.filter(function (x) { return x.saldo > 0.005; }).length;
-    var open = openId === d.id;
-    var ini = d.nombre.trim().charAt(0).toUpperCase();
-    var inner = '';
-    if (open) {
-      inner = '<div class="dd-debts">' + genBtns(d) + d.deudas.map(function (x) {
-        var paid = x.saldo <= 0.005;
-        var pct = paid ? 100 : Math.min(99, Math.round(x.pagado / x.total * 100));
-        return '<div class="dd-debt">' +
-          '<div class="dd-dtop"><b>' + (x.pendiente ? 'Venta nueva' : 'Venta #' + x.id) + ' \u00b7 ' + esc(x.fecha) + '</b>' +
-          '<span class="' + (paid ? 'paid' : '') + '">' + (paid ? 'Pagada' : (x.pendiente ? 'Por enviar' : 'Pendiente')) + '</span></div>' +
-          '<div class="dd-nums">' +
-          '<div><small>Total</small><b>' + fa(x.total) + '</b></div>' +
-          '<div><small>Pagado</small><b>' + fa(x.pagado) + '</b></div>' +
-          '<div><small>Saldo</small><b>' + fa(x.saldo) + '</b></div></div>' +
-          '<div class="dd-prog"><div class="dd-track"><div class="dd-fill ' + (paid ? 'done' : '') +
-          '" style="width:' + pct + '%"></div></div><span class="dd-pct">' + pct + '%</span></div>' +
-          '<div class="dd-acts">' +
-          '<button type="button" class="dd-btn-det" data-det="' + d.id + ':' + x.id + '">Ver detalle</button>' +
-          ((paid || x.pendiente) ? '' :
-            '<button type="button" class="dd-btn-ab" data-pay="abonar:' + d.id + ':' + x.id + '">Abonar</button>' +
-            '<button type="button" class="dd-btn-full" data-pay="completo:' + d.id + ':' + x.id + '">Pagar completo</button>') +
-          '</div></div>';
-      }).join('') + '</div>';
-    }
-    return '<article class="dd-debtor">' +
-      '<button type="button" class="dd-head" data-open="' + d.id + '" aria-expanded="' + (open ? 'true' : 'false') + '">' +
-      '<div class="dd-head-l"><div class="dd-dav">' + esc(ini) + '</div><div class="dd-info"><b>' + esc(d.nombre) + '</b>' +
-      '<small>' + (pend === 0 ? 'Sin deudas pendientes' : pend + (pend === 1 ? ' deuda pendiente' : ' deudas pendientes')) + '</small></div></div>' +
-      '<div class="dd-bal"><b class="' + (d.saldo <= 0.005 ? 'paid' : '') + '">' + fa(d.saldo) + ' CUP</b>' +
-      '<span>' + (open ? 'Ocultar \u25b2' : 'Ver deudas \u25bc') + '</span></div></button>' + inner + '</article>';
-  }).join('');
-};
+        g('ddList').innerHTML = vis.map(function (d) {
+          var pend = d.deudas.filter(function (x) { return x.saldo > 0.005; }).length;
+          var open = openId === d.id;
+          var ini = d.nombre.trim().charAt(0).toUpperCase();
+          var inner = '';
+          if (open) {
+            inner = '<div class="dd-debts">' + genBtns(d) + d.deudas.map(function (x) {
+              var paid = x.saldo <= 0.005;
+              var pct = paid ? 100 : Math.min(99, Math.round(x.pagado / x.total * 100));
+              return '<div class="dd-debt">' +
+                '<div class="dd-dtop"><b>' + (x.pendiente ? 'Venta nueva' : 'Venta #' + x.id) + ' \u00b7 ' + esc(x.fecha) + '</b>' +
+                '<span class="' + (paid ? 'paid' : '') + '">' + (paid ? 'Pagada' : (x.pendiente ? 'Por enviar' : 'Pendiente')) + '</span></div>' +
+                '<div class="dd-nums">' +
+                '<div><small>Total</small><b>' + fa(x.total) + '</b></div>' +
+                '<div><small>Pagado</small><b>' + fa(x.pagado) + '</b></div>' +
+                '<div><small>Saldo</small><b>' + fa(x.saldo) + '</b></div></div>' +
+                '<div class="dd-prog"><div class="dd-track"><div class="dd-fill ' + (paid ? 'done' : '') +
+                '" style="width:' + pct + '%"></div></div><span class="dd-pct">' + pct + '%</span></div>' +
+                '<div class="dd-acts">' +
+                '<button type="button" class="dd-btn-det" data-det="' + d.id + ':' + x.id + '">Ver detalle</button>' +
+                (paid ? '' :
+                  '<button type="button" class="dd-btn-ab" data-pay="abonar:' + d.id + ':' + x.id + '">Abonar</button>' +
+                  '<button type="button" class="dd-btn-full" data-pay="completo:' + d.id + ':' + x.id + '">Pagar completo</button>') +
+                '</div></div>';
+            }).join('') + '</div>';
+          }
+          return '<article class="dd-debtor">' +
+            '<button type="button" class="dd-head" data-open="' + d.id + '" aria-expanded="' + (open ? 'true' : 'false') + '">' +
+            '<div class="dd-head-l"><div class="dd-dav">' + esc(ini) + '</div><div class="dd-info"><b>' + esc(d.nombre) + '</b>' +
+            '<small>' + (pend === 0 ? 'Sin deudas pendientes' : pend + (pend === 1 ? ' deuda pendiente' : ' deudas pendientes')) + '</small></div></div>' +
+            '<div class="dd-bal"><b class="' + (d.saldo <= 0.005 ? 'paid' : '') + '">' + fa(d.saldo) + ' CUP</b>' +
+            '<span>' + (open ? 'Ocultar \u25b2' : 'Ver deudas \u25bc') + '</span></div></button>' + inner + '</article>';
+        }).join('');
+      };
 
       var aviso = function (txt) {
         var a = g('ddAviso');
@@ -322,45 +333,46 @@ var genBtns = function (d) {
         avisoT = setTimeout(function () { a.hidden = true; }, 6000);
       };
 
-      var cargar = function (silencioso) {
-  if (!silencioso) { g('ddList').innerHTML = '<div class="dd-empty">Cargando deudas...</div>'; }
-  window.CFDCargar(function (ok, err, json) {
-    if (!ok) { g('ddList').innerHTML = '<div class="dd-empty">' + esc(err) + '</div>'; return; }
-    var arr = [];
-    try { arr = JSON.parse(json) || []; } catch (e) { arr = []; }
-    DEUDORES = arr.map(function (d) {
-      var deudas = (d.deudas || []).map(function (x) {
-        var total = Number(x.total), pagado = Number(x.pagado);
-        return {
-          id: x.id, pendiente: !!x.pendiente, fecha: fmtF(x.fecha), total: total, pagado: pagado,
-          saldo: Math.max(0, r2(total - pagado)),
-          items: x.items || [],
-          abonos: (x.abonos || []).map(function (a) {
-            return { fecha: fmtF(a.fecha), metodo: a.metodo, monto: Number(a.monto) };
-          })
-        };
-      });
-      var saldo = 0;
-      deudas.forEach(function (x) { saldo += x.saldo; });
-      return { id: d.id, nombre: d.nombre, saldo: r2(saldo), deudas: deudas };
-    });
-    // Ninguno se abre solo: solo se mantiene abierto el que tocaste
-    var ya = DEUDORES.some(function (d) { return d.id === openId; });
-    if (!ya) { openId = null; }
-    render();
-  });
-};
+          var cargar = function (silencioso) {
+        if (!silencioso) { g('ddList').innerHTML = '<div class="dd-empty">Cargando deudas...</div>'; }
+        window.CFDCargar(function (ok, err, json) {
+          if (!ok) { g('ddList').innerHTML = '<div class="dd-empty">' + esc(err) + '</div>'; return; }
+          var arr = [];
+          try { arr = JSON.parse(json) || []; } catch (e) { arr = []; }
+          DEUDORES = arr.map(function (d) {
+            var deudas = (d.deudas || []).map(function (x) {
+              var total = Number(x.total), pagado = Number(x.pagado);
+              return {
+                id: x.id, venta: x.venta_id || null, pendiente: !!x.pendiente, fecha: fmtF(x.fecha),
+                total: total, pagado: pagado,
+                saldo: Math.max(0, r2(total - pagado)),
+                items: x.items || [],
+                abonos: (x.abonos || []).map(function (a) {
+                  return { fecha: fmtF(a.fecha), metodo: a.metodo, monto: Number(a.monto) };
+                })
+              };
+            });
+            var saldo = 0;
+            deudas.forEach(function (x) { saldo += x.saldo; });
+            return { id: d.id, nombre: d.nombre, saldo: r2(saldo), deudas: deudas };
+          });
+          // Ninguno se abre solo: solo se mantiene abierto el que tocaste
+          var ya = DEUDORES.some(function (d) { return d.id === openId; });
+          if (!ya) { openId = null; }
+          render();
+        });
+      };
       // ---------- detalle ----------
-      var abrirDet = function (d, x) {
+          var abrirDet = function (d, x) {
         det = { d: d, x: x };
-        g('ddDetTitle').textContent = d.nombre + ' \u00b7 Venta #' + x.id;
+        g('ddDetTitle').textContent = d.nombre + ' \u00b7 ' + (x.pendiente ? 'Venta nueva' : 'Venta #' + x.id);
         g('ddDetItems').innerHTML = x.items.length ? x.items.map(function (i) {
           return '<div class="dd-row"><span>' + esc(i.n) + '</span><b>' + fa(Number(i.p)) + ' CUP</b></div>';
         }).join('') : '<div class="dd-row"><span>Sin productos registrados</span><b>0 CUP</b></div>';
         g('ddDetPays').innerHTML = x.abonos.length ? x.abonos.map(function (a) {
           return '<div class="dd-row"><span>' + esc(a.fecha) + ' \u00b7 ' + esc(a.metodo) + '</span><b>' + fa(a.monto) + ' CUP</b></div>';
         }).join('') : '<div class="dd-row"><span>A\u00fan no hay abonos registrados</span><b>0 CUP</b></div>';
-                g('ddDetActs').hidden = x.saldo <= 0.005 || !!x.pendiente;
+        g('ddDetActs').hidden = x.saldo <= 0.005;
         g('ddDetail').hidden = false;
       };
 
@@ -504,29 +516,30 @@ var genBtns = function (d) {
         updPay();
       };
       // vueltoTxt se calcula antes de guardar, para que no cambie si llega otra tasa
-     var mostrarHecho = function (c, k, sal, vueltoTxt) {
-  var L = [];
-  if (c.cash) { L.push('Efectivo (CUP): <b>' + fa(c.cash) + ' CUP</b>'); }
-  if (c.fx) { L.push('Divisa en efectivo: <b>' + fa(c.fx) + ' ' + fxC + '</b> (' + fa(c.fxCup) + ' CUP)'); }
-  if (c.trf) { L.push('Transferencia (CUP): <b>' + fa(c.trf) + ' CUP</b>'); }
-  if (c.mlc) { L.push('MLC (transferencia): <b>' + fa(c.mlc) + ' MLC</b> (' + fa(c.mlcCup) + ' CUP)'); }
-  if (c.diff > 0.005) {
-    L.push('Recibido: <b>' + fa(c.paid) + ' CUP</b>');
-    L.push('Abonado a la deuda: <b>' + fa(k.x.saldo) + ' CUP</b>');
-    if (dejar) { L.push('Vuelto dejado (ganancia): <b>' + fa(c.diff) + ' CUP</b>'); }
-    else { L.push('Vuelto entregado: <b>' + esc(vueltoTxt) + '</b>'); }
-  } else {
-    L.push('Total abonado: <b>' + fa(c.paid) + ' CUP</b>');
-  }
-  L.push(sal <= 0.005 ? 'La deuda queda saldada' : 'Quedan <b>' + fa(sal) + ' CUP</b>');
-  if (cajaCerrada) { L.push('<b>Pendiente:</b> se agregar\u00e1 a la pr\u00f3xima caja que abras'); }
-  g('ddDoneTit').textContent = sal <= 0.005 ? 'Deuda saldada' : 'Abono registrado';
-  g('ddDoneWho').textContent = etq(k.d, k.x);
-  g('ddDoneTxt').innerHTML = L.join('<br>');
-  g('ddPayForm').hidden = true;
-  g('ddPayDone').hidden = false;
-  window.scrollTo(0, 0);
-};
+        var mostrarHecho = function (c, k, sal, vueltoTxt) {
+        var L = [];
+        if (c.cash) { L.push('Efectivo (CUP): <b>' + fa(c.cash) + ' CUP</b>'); }
+        if (c.fx) { L.push('Divisa en efectivo: <b>' + fa(c.fx) + ' ' + fxC + '</b> (' + fa(c.fxCup) + ' CUP)'); }
+        if (c.trf) { L.push('Transferencia (CUP): <b>' + fa(c.trf) + ' CUP</b>'); }
+        if (c.mlc) { L.push('MLC (transferencia): <b>' + fa(c.mlc) + ' MLC</b> (' + fa(c.mlcCup) + ' CUP)'); }
+        if (c.diff > 0.005) {
+          L.push('Recibido: <b>' + fa(c.paid) + ' CUP</b>');
+          L.push('Abonado a la deuda: <b>' + fa(k.x.saldo) + ' CUP</b>');
+          if (dejar) { L.push('Vuelto dejado (ganancia): <b>' + fa(c.diff) + ' CUP</b>'); }
+          else { L.push('Vuelto entregado: <b>' + esc(vueltoTxt) + '</b>'); }
+        } else {
+          L.push('Total abonado: <b>' + fa(c.paid) + ' CUP</b>');
+        }
+        L.push(sal <= 0.005 ? 'La deuda queda saldada' : 'Quedan <b>' + fa(sal) + ' CUP</b>');
+        if (ultimoPend) { L.push('<b>Guardado en este equipo:</b> se enviar\u00e1 solo al servidor'); }
+        if (cajaCerrada) { L.push('<b>Pendiente:</b> se agregar\u00e1 a la pr\u00f3xima caja que abras'); }
+        g('ddDoneTit').textContent = sal <= 0.005 ? 'Deuda saldada' : 'Abono registrado';
+        g('ddDoneWho').textContent = etq(k.d, k.x);
+        g('ddDoneTxt').innerHTML = L.join('<br>');
+        g('ddPayForm').hidden = true;
+        g('ddPayDone').hidden = false;
+        window.scrollTo(0, 0);
+      };
       // Pagos tal como entraron, restando el vuelto entregado
       // (orden: efectivo, divisa, transferencia, MLC), igual que en Cobrar.
       // Si el cliente deja el vuelto, se manda todo lo que pagó.
@@ -573,89 +586,99 @@ var genBtns = function (d) {
         return out;
       };
       // Reparte los pagos (ya sin el vuelto) entre las deudas, de la más vieja a la más nueva.
-var repartir = function (deudas, pagos) {
-  var L = pagos.map(function (p) { return { m: p.metodo, mo: p.moneda, t: p.tasa_cup, left: p.monto }; });
-  var out = [];
-  deudas.forEach(function (x) {
-    var need = x.saldo, ps = [];
-    for (var j = 0; j < L.length && need > 0.004; j++) {
-      var l = L[j], v = l.left * l.t, m;
-      if (v <= 0.004) { continue; }
-      if (v <= need) {                       // la línea entra completa
-        m = l.left; need = r2(need - v); l.left = 0;
-      } else if (l.t === 1) {                // CUP: parte exacta
-        m = r2(need); l.left = r2(l.left - m); need = 0;
-      } else {                               // divisa: se redondea hacia abajo para no pasarse
-        m = Math.floor(need / l.t * 10000) / 10000;
-        l.left = Math.round((l.left - m) * 10000) / 10000;
-        need = r2(need - m * l.t);
-      }
-      if (m > 0) { ps.push({ metodo: l.m, moneda: l.mo, monto: m, tasa_cup: l.t }); }
-    }
-    out.push({ id: x.id, pagos: ps });
-  });
-  // Si el cliente dejó vuelto, el sobrante va a la última deuda (igual que en una sola deuda)
-  var last = out[out.length - 1];
-  L.forEach(function (l) {
-    if (l.left * l.t > 0.004) { last.pagos.push({ metodo: l.m, moneda: l.mo, monto: l.left, tasa_cup: l.t }); }
-  });
-  return out.filter(function (o) { return o.pagos.length; });
-};
+      var repartir = function (deudas, pagos) {
+        var L = pagos.map(function (p) { return { m: p.metodo, mo: p.moneda, t: p.tasa_cup, left: p.monto }; });
+        var out = [];
+        deudas.forEach(function (x) {
+          var need = x.saldo, ps = [];
+          for (var j = 0; j < L.length && need > 0.004; j++) {
+            var l = L[j], v = l.left * l.t, m;
+            if (v <= 0.004) { continue; }
+            if (v <= need) {                       // la linea entra completa
+              m = l.left; need = r2(need - v); l.left = 0;
+            } else if (l.t === 1) {                // CUP: parte exacta
+              m = r2(need); l.left = r2(l.left - m); need = 0;
+            } else {                               // divisa: se redondea hacia abajo para no pasarse
+              m = Math.floor(need / l.t * 10000) / 10000;
+              l.left = Math.round((l.left - m) * 10000) / 10000;
+              need = r2(need - m * l.t);
+            }
+            if (m > 0) { ps.push({ metodo: l.m, moneda: l.mo, monto: m, tasa_cup: l.t }); }
+          }
+          out.push({ id: x.id, venta: x.venta || '', pagos: ps });
+        });
+        // Si el cliente dejo vuelto, el sobrante va a la ultima deuda (igual que en una sola deuda)
+        var last = out[out.length - 1];
+        L.forEach(function (l) {
+          if (l.left * l.t > 0.004) { last.pagos.push({ metodo: l.m, moneda: l.mo, monto: l.left, tasa_cup: l.t }); }
+        });
+        return out.filter(function (o) { return o.pagos.length; });
+      };
 
-var pagarGeneral = function (k, c, vueltoTxt) {
-  var reparto = repartir(k.x.deudas, armarPagos(c));
-  var rest = {}, i = 0, aplicadas = 0;
-  var fin = function () {
-    var sal = 0;
-    k.x.deudas.forEach(function (x) { sal += (rest[x.id] !== undefined ? rest[x.id] : x.saldo); });
-    guardando = false;
-    if (ctx === k) { mostrarHecho(c, k, r2(sal), vueltoTxt); }
-    g('ddPayMsg').textContent = '';
-    cargar(true); cajaEstado();
-  };
-  var sig = function () {
-    if (i >= reparto.length) { fin(); return; }
-    var o = reparto[i];
-    window.CFDPagar(o.id, JSON.stringify(o.pagos), function (ok, err, restante) {
-      if (!ok) {
-        guardando = false;
-        var msg = err || 'No se pudo registrar el pago.';
-        if (aplicadas) {
-          aviso('Se aplic\u00f3 a ' + aplicadas + ' deuda(s) y fall\u00f3 en la venta #' + o.id + ': ' + msg + ' Revisa la lista antes de reintentar.');
-          cerrarPago();
-        } else {
-          g('ddPayOk').disabled = false;
-          g('ddPayMsg').textContent = msg;
-        }
-        cargar(true); cajaEstado();
-        return;
-      }
-      rest[o.id] = Number(restante) || 0;
-      aplicadas++; i++; sig();
-    });
-  };
-  sig();
-};
+      var pagarGeneral = function (k, c, vueltoTxt) {
+        var reparto = repartir(k.x.deudas, armarPagos(c));
+        var rest = {}, i = 0, aplicadas = 0;
+        var fin = function () {
+          var sal = 0;
+          k.x.deudas.forEach(function (x) { sal += (rest[x.id] !== undefined ? rest[x.id] : x.saldo); });
+          guardando = false;
+          if (ctx === k) { mostrarHecho(c, k, r2(sal), vueltoTxt); }
+          g('ddPayMsg').textContent = '';
+          cargar(true); cajaEstado();
+        };
+        var sig = function () {
+          if (i >= reparto.length) { fin(); return; }
+          var o = reparto[i];
+          window.CFDPagar(o.id, o.venta, JSON.stringify(o.pagos), function (ok, err, restante, pend) {
+            if (!ok) {
+              guardando = false;
+              var msg = err || 'No se pudo registrar el pago.';
+              if (aplicadas) {
+                aviso('Se aplic\u00f3 a ' + aplicadas + ' deuda(s) y fall\u00f3 en la venta #' + o.id + ': ' + msg + ' Revisa la lista antes de reintentar.');
+                cerrarPago();
+              } else {
+                g('ddPayOk').disabled = false;
+                g('ddPayMsg').textContent = msg;
+              }
+              cargar(true); cajaEstado();
+              return;
+            }
+            if (pend) {
+              ultimoPend = true;
+              var dx = k.x.deudas.filter(function (q) { return q.id === o.id; })[0];
+              rest[o.id] = Math.max(0, r2((dx ? dx.saldo : 0) - cupDe(o.pagos)));
+            } else {
+              rest[o.id] = Number(restante) || 0;
+            }
+            aplicadas++; i++; sig();
+          });
+        };
+        sig();
+      };
 
-var confirmar = function () {
-  if (guardando || !ctx) { return; }
-  var c = calc();
-  if (c.paid <= 0) { updPay(); return; }
-  var k = ctx;                                        // por si sales mientras guarda
-  var vueltoTxt = c.diff > 0.005 && !dejar ? changeText(c.diff) : '';
-  guardando = true;
-  g('ddPayOk').disabled = true;
-  g('ddPayMsg').textContent = 'Guardando...';
-  if (k.x.general) { pagarGeneral(k, c, vueltoTxt); return; }
-  window.CFDPagar(k.x.id, JSON.stringify(armarPagos(c)), function (ok, err, restante) {
-    guardando = false;
-    if (!ok) { g('ddPayOk').disabled = false; g('ddPayMsg').textContent = err || 'No se pudo registrar el pago.'; return; }
-    var sal = Number(restante) || 0;
-    if (ctx === k) { mostrarHecho(c, k, sal, vueltoTxt); }
-    g('ddPayMsg').textContent = '';
-    cargar(true); cajaEstado();
-  });
-};
+      var confirmar = function () {
+        if (guardando || !ctx) { return; }
+        var c = calc();
+        if (c.paid <= 0) { updPay(); return; }
+        var k = ctx;                                        // por si sales mientras guarda
+        var vueltoTxt = c.diff > 0.005 && !dejar ? changeText(c.diff) : '';
+        guardando = true;
+        ultimoPend = false;
+        g('ddPayOk').disabled = true;
+        g('ddPayMsg').textContent = 'Guardando...';
+        if (k.x.general) { pagarGeneral(k, c, vueltoTxt); return; }
+        var pagos = armarPagos(c);
+        window.CFDPagar(k.x.id, k.x.venta || '', JSON.stringify(pagos), function (ok, err, restante, pend) {
+          guardando = false;
+          if (!ok) { g('ddPayOk').disabled = false; g('ddPayMsg').textContent = err || 'No se pudo registrar el pago.'; return; }
+          var sal;
+          if (pend) { ultimoPend = true; sal = Math.max(0, r2(k.x.saldo - cupDe(pagos))); }
+          else { sal = Number(restante) || 0; }
+          if (ctx === k) { mostrarHecho(c, k, sal, vueltoTxt); }
+          g('ddPayMsg').textContent = '';
+          cargar(true); cajaEstado();
+        });
+      };
 
       // ---------- eventos ----------
       root.addEventListener('click', function (e) {

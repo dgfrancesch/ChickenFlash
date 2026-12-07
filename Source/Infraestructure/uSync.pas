@@ -202,7 +202,7 @@ begin
           } catch (x) { }
         } else {
           panel.hidden = !panel.hidden;
-          // si el punto est\u00e1 arriba, el detalle se abre hacia abajo
+          // si el punto esta arriba, el detalle se abre hacia abajo
           var rc = f.getBoundingClientRect();
           if (rc.top < 260) { panel.style.bottom = 'auto'; panel.style.top = 'calc(100% + 8px)'; }
           else { panel.style.top = 'auto'; panel.style.bottom = 'calc(100% + 8px)'; }
@@ -212,7 +212,8 @@ begin
 
     var NOM = { venta: ['venta', 'ventas'], caja_abrir: ['apertura de caja', 'aperturas de caja'],
                 caja_cerrar: ['cierre de caja', 'cierres de caja'], caja_mov: ['movimiento de caja', 'movimientos de caja'],
-                caja_quitar: ['movimiento quitado', 'movimientos quitados'], stock: ['ajuste de stock', 'ajustes de stock'] };
+                caja_quitar: ['movimiento quitado', 'movimientos quitados'], stock: ['ajuste de stock', 'ajustes de stock'],
+                abono: ['abono de deuda', 'abonos de deuda'] };
     var num = f.querySelector('#cfBurbNum'), txtP = f.querySelector('#cfBurbTxt');
     var bar = f.querySelector('#cfBurbBar'), fill = f.querySelector('#cfBurbFill');
     var panelEl = f.querySelector('#cfBurbPanel');

@@ -107,7 +107,7 @@ begin
 
       // ---------- la caja con lo pendiente aplicado ----------
       // S = { abierta, ultima, fondo_sugerido, pendientes } tal como lo devuelve caja_resumen
-      function cajaAplicar(S, ops) {
+                function cajaAplicar(S, ops) {
         var iso = function (ms) { return new Date(ms).toISOString(); };
         var CLAVES = ['ventas', 'num_ventas', 'efectivo', 'transferencia', 'usd', 'eur', 'mlc',
                       'exterior_cup', 'ingresos', 'retiros', 'esperado'];
@@ -137,6 +137,17 @@ begin
           var t = a.totales;
           t.ventas = r2(t.ventas + total);
           t.num_ventas = t.num_ventas + nv;
+          t.efectivo = r2(t.efectivo + p.efe);
+          t.transferencia = r2(t.transferencia + p.trf);
+          t.exterior_cup = r2(t.exterior_cup + p.ext);
+          t.usd = r2(t.usd + p.usd);
+          t.eur = r2(t.eur + p.eur);
+          t.mlc = r2(t.mlc + p.mlc);
+          esperado(a);
+        };
+        // un abono de deuda suma lo cobrado a la caja, pero no cuenta como venta
+        var sumarCobro = function (a, p) {
+          var t = a.totales;
           t.efectivo = r2(t.efectivo + p.efe);
           t.transferencia = r2(t.transferencia + p.trf);
           t.exterior_cup = r2(t.exterior_cup + p.ext);
@@ -182,6 +193,41 @@ begin
               pe.exterior_cup = r2(pe.exterior_cup + p.ext);
               pe.items.push({ tipo: 'venta', fecha: iso(x.fecha), total: x.total, resumen: x.resumen || '',
                 metodos: x.metodos || '', pagado: p.efe + p.trf + p.ext, deudor: null, es_deuda: !!x.deuda });
+            }
+          } else if (x.tipo === 'abono') {
+            var pc = pagosDe(x.pagos);
+            if (ab) {
+              sumarCobro(ab, pc);
+            } else {
+              pe.n_cobros += 1;
+              pe.efectivo = r2(pe.efectivo + pc.efe);
+              pe.transferencia = r2(pe.transferencia + pc.trf);
+              pe.exterior_cup = r2(pe.exterior_cup + pc.ext);
+              pe.items.push({ tipo: 'cobro', fecha: iso(x.fecha), total: x.total, resumen: 'Abono de deuda',
+                metodos: x.metodos || '', pagado: x.total, deudor: null, es_deuda: false });
+            }
+          } else if (x.tipo === 'anular') {
+            // venta eliminada: se le quita a la caja lo que había sumado
+            var pa = pagosDe(x.pagos);
+            var negE = (x.efecto || []).map(function (e) { return { p: e.p, c: -e.c, s: -e.s }; });
+            if (ab) {
+              var tt = ab.totales;
+              tt.ventas = r2(tt.ventas - x.total);
+              tt.num_ventas = Math.max(0, tt.num_ventas - 1);
+              tt.efectivo = r2(tt.efectivo - pa.efe);
+              tt.transferencia = r2(tt.transferencia - pa.trf);
+              tt.exterior_cup = r2(tt.exterior_cup - pa.ext);
+              tt.usd = r2(tt.usd - pa.usd);
+              tt.eur = r2(tt.eur - pa.eur);
+              tt.mlc = r2(tt.mlc - pa.mlc);
+              esperado(ab);
+              ipveVenta(ab, negE);
+            } else if (pe.n_ventas > 0) {
+              pe.n_ventas -= 1;
+              pe.total_ventas = r2(pe.total_ventas - x.total);
+              pe.efectivo = r2(pe.efectivo - pa.efe);
+              pe.transferencia = r2(pe.transferencia - pa.trf);
+              pe.exterior_cup = r2(pe.exterior_cup - pa.ext);
             }
           } else if (x.tipo === 'caja_abrir') {
             if (!ab) {
@@ -267,7 +313,7 @@ begin
         },
 
         // Guarda una operación y de su cuerpo saca lo que cambia en pantalla
-        encolar: function (tipo, ruta, cuerpo, usuario) {
+                    encolar: function (tipo, ruta, cuerpo, usuario) {
           var b = {};
           try { b = JSON.parse(cuerpo) || {}; } catch (e) { b = {}; }
           var ms = function (v) { return v ? new Date(v).getTime() : Date.now(); };
@@ -276,6 +322,8 @@ begin
           if (tipo === 'venta') {
             var v = b.p_venta || {};
             it.fecha = ms(v.fecha);
+            it.venta_id = v.id || null;
+            it.nota = v.nota || '';
             it.total = Number(v.total_cup) || 0;
             it.pagos = v.pagos || [];
             it.metodos = etiqueta(v.pagos);
@@ -286,12 +334,37 @@ begin
               var c = Number(i.cantidad) || 0;
               return { n: c + ' ' + i.nombre, p: c * (Number(i.precio_cup) || 0) };
             });
+            // lineas tal como las muestra el Historial
+            it.items = (v.items || []).map(function (i) {
+              var c = Number(i.cantidad) || 0;
+              return { producto_id: i.producto_id != null ? Number(i.producto_id) : null, nombre: i.nombre,
+                       cantidad: c, subtotal_cup: c * (Number(i.precio_cup) || 0) };
+            });
             it.resumen = (v.items || []).map(function (i) { return i.cantidad + ' ' + i.nombre; }).join(' \u00b7 ');
             it.efecto = (v.items || []).map(function (i) {
               var c = Number(i.cantidad) || 0;
               return { p: Number(i.producto_id), c: c, s: c * (Number(i.precio_cup) || 0),
                        j: i.jaba_id != null ? Number(i.jaba_id) : null };
             });
+          } else if (tipo === 'abono') {
+            var pgA = pagosDe(b.p_pagos);
+            it.fecha = ms(b.p_hora);
+            it.deuda_id = Number(b.p_deuda_id) || 0;
+            it.venta_id = b.p_venta_id || null;
+            it.pagos = b.p_pagos || [];
+            it.metodos = etiqueta(b.p_pagos);
+            it.total = r2(pgA.efe + pgA.trf + pgA.ext);
+          } else if (tipo === 'anular') {
+            // el Historial deja los datos de la venta en window.CFAnularInfo antes de llamar
+            var inf = (window.CFAnularInfo && window.CFAnularInfo[b.p_id]) || {};
+            it.fecha = ms(b.p_hora);
+            it.venta_id = b.p_id;
+            it.motivo = b.p_motivo || '';
+            it.fecha_venta = Number(inf.fecha) || 0;
+            it.total = Number(inf.total) || 0;
+            it.pagos = inf.pagos || [];
+            it.deuda = !!inf.deuda;
+            it.efecto = inf.efecto || [];
           } else if (tipo === 'caja_abrir') {
             it.fecha = ms(b.p_hora);
             it.fondo = Number(b.p_fondo) || 0;
@@ -317,17 +390,19 @@ begin
         },
 
         // Ajusta una lectura con lo que sigue pendiente de enviar
-        rebase: function (ruta, cuerpo) {
+                       rebase: function (ruta, cuerpo) {
           var esP = ruta.indexOf('/rest/v1/productos?') === 0;
           var esJ = ruta.indexOf('/rest/v1/jabas?') === 0;
           var esV = ruta.indexOf('/rest/v1/ventas?select=total_cup') === 0;
+          var esH = ruta.indexOf('/rest/v1/ventas?select=id,fecha') === 0;
           var esC = ruta === '/rest/v1/rpc/caja_resumen';
           var esE = ruta === '/rest/v1/rpc/caja_estado';
           var esD = ruta === '/rest/v1/rpc/deudores_con_saldo';
-          if (!esP && !esJ && !esV && !esC && !esE && !esD) { return Promise.resolve({ ok: true, v: cuerpo }); }
+          if (!esP && !esJ && !esV && !esH && !esC && !esE && !esD) { return Promise.resolve({ ok: true, v: cuerpo }); }
           return todas().then(function (all) {
             var pend = (all || []).filter(function (x) { return x.estado === 'pendiente'; });
             var ventas = pend.filter(function (x) { return x.tipo === 'venta'; });
+            var anuls = pend.filter(function (x) { return x.tipo === 'anular'; });
             if (!pend.length) { return cuerpo; }
             var obj;
             try { obj = JSON.parse(cuerpo); } catch (e) { return cuerpo; }
@@ -354,11 +429,13 @@ begin
                 pendientes: S.pendientes });
             }
 
-            // deudas hechas sin conexión: aparecen en Deudas con id negativo y marcadas "pendiente"
+            // deudas hechas sin conexion: aparecen en Deudas con id negativo y marcadas "pendiente";
+            // los abonos pendientes bajan el saldo; una venta eliminada quita su deuda
             if (esD) {
               if (!Array.isArray(obj)) { return cuerpo; }
               var conDeuda = ventas.filter(function (x) { return x.deuda; });
-              if (!conDeuda.length) { return cuerpo; }
+              var abonosP = pend.filter(function (x) { return x.tipo === 'abono'; });
+              if (!conDeuda.length && !abonosP.length && !anuls.length) { return cuerpo; }
               conDeuda.forEach(function (x) {
                 var pg = pagosDe(x.pagos);
                 var pagado = r2(pg.efe + pg.trf + pg.ext);
@@ -378,7 +455,7 @@ begin
                 if (!d) { return; }
                 d.deudas = d.deudas || [];
                 d.deudas.unshift({
-                  id: -x.seq, fecha: isoDe(x.fecha), total: x.total, pagado: pagado,
+                  id: -x.seq, venta_id: x.venta_id, fecha: isoDe(x.fecha), total: x.total, pagado: pagado,
                   items: x.lineas || [], pendiente: true,
                   abonos: (x.pagos || []).map(function (q) {
                     var m = Number(q.monto) || 0, t = Number(q.tasa_cup) || 1;
@@ -390,19 +467,90 @@ begin
                 });
                 d.saldo = r2((Number(d.saldo) || 0) + saldoV);
               });
+              abonosP.forEach(function (x) {
+                for (var k = 0; k < obj.length; k++) {
+                  var dd = (obj[k].deudas || []).filter(function (q) {
+                    return (x.deuda_id && q.id === x.deuda_id) || (x.venta_id && q.venta_id && q.venta_id === x.venta_id);
+                  })[0];
+                  if (!dd) { continue; }
+                  var falta = Math.max(0, r2(Number(dd.total) - Number(dd.pagado)));
+                  var ap = Math.min(x.total, falta);
+                  dd.pagado = r2(Number(dd.pagado) + ap);
+                  dd.abonos = dd.abonos || [];
+                  dd.abonos.push({ fecha: isoDe(x.fecha), metodo: x.metodos || 'Abono', monto: x.total });
+                  obj[k].saldo = r2(Math.max(0, (Number(obj[k].saldo) || 0) - ap));
+                  break;
+                }
+              });
+              anuls.forEach(function (x) {
+                if (!x.venta_id) { return; }
+                for (var k = 0; k < obj.length; k++) {
+                  var lst = obj[k].deudas || [];
+                  for (var j = 0; j < lst.length; j++) {
+                    if (lst[j].venta_id === x.venta_id) {
+                      var resta = Math.max(0, r2(Number(lst[j].total) - Number(lst[j].pagado)));
+                      obj[k].saldo = r2(Math.max(0, (Number(obj[k].saldo) || 0) - resta));
+                      lst.splice(j, 1);
+                      return;
+                    }
+                  }
+                }
+              });
               obj.sort(function (a, b) {
                 return (Number(b.saldo) || 0) - (Number(a.saldo) || 0) || String(a.nombre).localeCompare(String(b.nombre));
               });
               return JSON.stringify(obj);
             }
 
+            // Historial: las ventas pendientes aparecen y las eliminadas salen como anuladas
+            if (esH) {
+              if (!Array.isArray(obj)) { return cuerpo; }
+              var mD = /fecha=gte\.([^&]+)/.exec(ruta), mH = /fecha=lt\.([^&]+)/.exec(ruta);
+              var dsd = mD ? new Date(decodeURIComponent(mD[1])).getTime() : 0;
+              var hst = mH ? new Date(decodeURIComponent(mH[1])).getTime() : Infinity;
+              var tengo = {};
+              obj.forEach(function (q) { tengo[q.id] = true; });
+              var pagosH = function (pagos, ms) {
+                return (pagos || []).map(function (q) {
+                  var m = Number(q.monto) || 0, t = Number(q.tasa_cup) || 1;
+                  return { metodo: q.metodo, moneda: q.moneda || 'CUP', monto: m, monto_cup: r2(m * t), creado_en: isoDe(ms) };
+                });
+              };
+              ventas.forEach(function (x) {
+                if (!x.venta_id || tengo[x.venta_id] || x.fecha < dsd || x.fecha >= hst) { return; }
+                var pg = pagosDe(x.pagos);
+                var saldoH = r2(x.total - (pg.efe + pg.trf + pg.ext));
+                obj.push({
+                  id: x.venta_id, fecha: isoDe(x.fecha), total_cup: x.total, estado: 'completada',
+                  nota: x.nota || null, usuario_id: x.usuario, cierre_id: null, motivo_anulacion: null,
+                  pendiente: true, venta_items: x.items || [], pagos: pagosH(x.pagos, x.fecha),
+                  deudas: x.deuda ? [{ estado: saldoH > 0.005 ? 'pendiente' : 'pagada',
+                                       deudores: { nombre: x.deudor_nuevo ? String(x.deudor_nuevo.nombre || '') : '' } }] : []
+                });
+              });
+              pend.filter(function (x) { return x.tipo === 'abono' && x.venta_id; }).forEach(function (x) {
+                var vv = obj.filter(function (q) { return q.id === x.venta_id; })[0];
+                if (vv) { vv.pagos = (vv.pagos || []).concat(pagosH(x.pagos, x.fecha)); }
+              });
+              anuls.forEach(function (x) {
+                var vv = obj.filter(function (q) { return q.id === x.venta_id; })[0];
+                if (vv) { vv.estado = 'anulada'; vv.motivo_anulacion = x.motivo || null; }
+              });
+              obj.sort(function (a, b) { return new Date(b.fecha).getTime() - new Date(a.fecha).getTime(); });
+              return JSON.stringify(obj);
+            }
+
             var arr = obj;
             var stocks = pend.filter(function (x) { return x.tipo === 'stock'; });
-            if (!Array.isArray(arr) || (!ventas.length && !(esP && stocks.length))) { return cuerpo; }
+            if (!Array.isArray(arr) || (!ventas.length && !anuls.length && !(esP && stocks.length))) { return cuerpo; }
             if (esP) {
               var resta = {};
               ventas.forEach(function (x) {
                 (x.efecto || []).forEach(function (e) { resta[e.p] = (resta[e.p] || 0) + e.c; });
+              });
+              // una venta eliminada devuelve su stock
+              anuls.forEach(function (x) {
+                (x.efecto || []).forEach(function (e) { resta[e.p] = (resta[e.p] || 0) - e.c; });
               });
               // ajustes de stock pendientes: una entrada suma stock y una salida lo resta
               stocks.forEach(function (x) { resta[x.producto] = (resta[x.producto] || 0) - x.delta; });
@@ -419,6 +567,13 @@ begin
               var m = /fecha=gte\.([^&]+)/.exec(ruta);
               var desde = m ? new Date(decodeURIComponent(m[1])).getTime() : 0;
               ventas.forEach(function (x) { if (x.fecha >= desde) { arr.push({ total_cup: x.total }); } });
+              // una venta eliminada deja de contar en "ventas de hoy"
+              anuls.forEach(function (x) {
+                if (x.fecha_venta && x.fecha_venta < desde) { return; }
+                for (var q = 0; q < arr.length; q++) {
+                  if (Math.abs(Number(arr[q].total_cup) - x.total) < 0.005) { arr.splice(q, 1); break; }
+                }
+              });
             }
             return JSON.stringify(arr);
           }).then(function (v) { return { ok: true, v: v }; },
