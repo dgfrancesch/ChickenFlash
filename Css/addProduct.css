@@ -218,3 +218,44 @@
   width:auto!important;
   height:auto!important;
 }
+
+/* ===== Agregar producto: escritorio ===== */
+@media (min-width:900px){
+  /* Aquí el padding-bottom original (104px) se queda corto con la barra inferior, así que lo subo a 140px */
+  .agr{max-width:1000px;padding:24px 24px 140px}
+
+  /* La tarjeta pasa a 2 columnas balanceadas, sin huecos entre campos */
+  .agr .card{display:block;column-count:2;column-gap:28px}
+  .agr .card>*{break-inside:avoid;margin-bottom:14px}
+
+  /* El error y los botones ocupan todo el ancho, abajo */
+  .agr .err,
+  .agr .actions{column-span:all}
+    .agr .actions{flex-direction:row;gap:12px;margin:4px 0 0}
+  .agr .btn-save{flex:2;width:auto}
+  .agr .btn-cancel{flex:1;width:auto;height:46px}
+
+  /* El aviso sube para no quedar tapado por la barra inferior */
+  .agr .toast{bottom:110px}
+}
+
+@media (min-width:1400px){
+  .agr{max-width:1100px}
+}
+
+@media (min-width:900px){
+  .agr .card>.actions{
+    display:flex!important;
+    flex-direction:row!important;
+    justify-content:center!important;
+    gap:12px!important;
+    width:100%!important;
+    max-width:440px!important;
+    margin:4px auto 0!important;
+  }
+  .agr .card>.actions>button{
+    flex:1 1 0!important;
+    width:auto!important;
+    height:46px!important;
+  }
+}

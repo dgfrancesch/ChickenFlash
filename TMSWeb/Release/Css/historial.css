@@ -149,3 +149,43 @@
 .hv .hv-cancel{flex:1;height:40px;border-radius:12px;background:var(--surface-container);border:1px solid var(--outline-variant);font-weight:700}
 .hv .hv-danger{flex:1;height:40px;border-radius:12px;background:#b91c1c;color:#fff;font-weight:800}
 .hv .hv-danger:disabled{opacity:.6}
+
+/* ===== Historial de ventas: escritorio ===== */
+@media (min-width:900px){
+  /* Aquí el padding-bottom original (104px) se queda corto con la barra inferior, así que lo subo a 140px */
+  .hv-app{
+    max-width:1000px;
+    padding:24px 24px 140px;
+    display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start;
+  }
+
+  /* Cabecera, KPIs, buscador y filtros ocupan todo el ancho */
+  .hv-top,
+  .hv-kpis,
+  .hv-list{grid-column:1/-1}
+
+  /* Buscador a la izquierda, filtros a la derecha */
+  .hv-search{grid-column:1}
+  .hv-chips{grid-column:2;align-self:center}
+
+  /* Ventas en 2 columnas, sin huecos aunque unas tengan más productos que otras */
+  .hv-list{display:block;column-count:2;column-gap:12px}
+  .hv-list>*{break-inside:avoid;margin-bottom:10px}
+  .hv-list>.hv-empty,
+  .hv-list>.hv-cache{column-span:all}
+}
+
+@media (min-width:1400px){
+  .hv-app{max-width:1100px}
+  .hv-list{column-count:3}
+}
+
+@media (min-width:900px){
+  .hv-chips{gap:10px}
+  .hv-chips button{
+    flex:1;
+    padding:12px 18px;
+    font-size:15px;
+    font-weight:600;
+  }
+}

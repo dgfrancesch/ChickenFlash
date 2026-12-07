@@ -121,3 +121,48 @@
   border-color:var(--cb-gold);
   box-shadow:0 0 0 3px rgba(234,179,8,.25);
 }
+
+/* ===== Cobrar: escritorio ===== */
+@media (min-width:900px){
+  /* No toco el padding-bottom original */
+  .cb-box{max-width:1040px;padding-top:24px;padding-left:24px;padding-right:24px}
+
+  /* Formulario: izquierda = total, deuda y botón; derecha = pagos */
+  #cbForm{
+    display:grid;grid-template-columns:1fr 1.25fr;
+    grid-template-rows:auto auto auto 1fr auto auto;
+    column-gap:20px;align-items:start;
+  }
+  #cbForm>.cb-total{grid-column:1;grid-row:1;margin-top:0}
+  #cbDebtBox{grid-column:1;grid-row:2}
+  #cbDeuda{grid-column:1;grid-row:3}
+  #cbPagoSec{grid-column:2;grid-row:1/7}
+  #cbMsg{grid-column:1;grid-row:5;align-self:end}
+  #cbOk{grid-column:1;grid-row:6;margin-top:0;align-self:end}
+
+  /* Métodos de pago en cuadrícula 2x2 */
+  #cbPagoSec{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:stretch}
+  #cbPagoSec>.cb-row,
+  #cbPagoSec>.cb-quick,
+  #cbPagoSec>.cb-rate,
+  #cbPagoSec>.cb-tag,
+  #cbPagoSec>.cb-bar,
+  #cbPagoSec>.cb-status,
+  #cbPagoSec>.cb-keep,
+  #cbPagoSec>.cb-chg{grid-column:1/-1;margin-top:0;margin-bottom:0}
+  #cbPagoSec>.cb-pay,
+  #cbPagoSec>.cb-fxbox{margin-top:0}
+  #cbPagoSec>.cb-tag{margin:2px 2px 0}
+  #cbPagoSec>.cb-bar{margin:4px 0}
+
+  /* En cada tarjeta: icono + nombre arriba, campo abajo a todo el ancho */
+  .cb-pay,.cb-fxtop{flex-wrap:wrap;align-content:flex-start}
+  .cb .cb-pay>input,
+  .cb .cb-fxtop>input{width:100%}
+
+  /* Lista de deudores con más altura */
+  .cb .d-list{max-height:260px}
+
+  /* Pantalla de "Venta registrada" centrada */
+  #cbDone{max-width:520px;margin:24px auto 0}
+}
