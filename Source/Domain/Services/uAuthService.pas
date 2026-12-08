@@ -3,17 +3,20 @@ unit uAuthService;
 interface
 
 uses
-  System.SysUtils, JS, Web;
+  System.SysUtils, JS, Web,uHttp;
 
 type
   TAuthResult = class
   public
     Ok: Boolean;
     Mensaje: string;
+    Rol: string;   // 'admin' | 'cliente'
   end;
 
   TAuthService = class
   public
+   [async]
+    class function IntentarLogin(const Usuario, Clave, Dominio: string): TApiResponse;
     [async]
     class function Login(const Usuario, Clave: string): TAuthResult;
     [async]
@@ -24,42 +27,62 @@ type
 implementation
 
 uses
-  WEBLib.JSON, uConfig, uHttp, uSession;
+  WEBLib.JSON, uConfig, uSession;
+
+[async]
+class function TAuthService.IntentarLogin(const Usuario, Clave, Dominio: string): TApiResponse;
+var
+  J: TJSONObject;
+begin
+  J := TJSONObject.Create;
+  try
+    J.AddPair('email', Usuario + Dominio);
+    J.AddPair('password', Clave);
+    Result := await(TApiResponse, THttp.Send('POST',
+      '/auth/v1/token?grant_type=password', J.ToString, ''));
+  finally
+    J.Free;
+  end;
+end;
 
 [async]
 class function TAuthService.Login(const Usuario, Clave: string): TAuthResult;
 var
-  J: TJSONObject;
   R: TApiResponse;
+  U, Rol: string;
 begin
   Result := TAuthResult.Create;
+  U := LowerCase(Trim(Usuario));
 
-  if (Trim(Usuario) = '') or (Clave = '') then
-    Result.Mensaje := 'Escribe tu usuario y contraseña'
-  else
+  if (U = '') or (Clave = '') then
   begin
-    J := TJSONObject.Create;
-    try
-      J.AddPair('email', LowerCase(Trim(Usuario)) + DOMINIO);
-      J.AddPair('password', Clave);
-      R := await(TApiResponse, THttp.Send('POST',
-        '/auth/v1/token?grant_type=password', J.ToString, ''));
-    finally
-      J.Free;
-    end;
-
-    if R.Ok then
-    begin
-      TSession.Save(R.Body);
-      Result.Ok := True;
-    end
-    else if R.Status = 400 then
-      Result.Mensaje := 'Usuario o contraseña incorrectos'
-    else if R.Status = 429 then
-      Result.Mensaje := 'Demasiados intentos. Espera un momento.'
-    else
-      Result.Mensaje := 'No se pudo conectar. Revisa el internet.';
+    Result.Mensaje := 'Escribe tu usuario y contraseña';
+    Exit;
   end;
+
+  Rol := 'admin';
+  R := await(TApiResponse, IntentarLogin(U, Clave, DOMINIO));
+  if (not R.Ok) and (R.Status = 400) then
+  begin
+    Rol := 'cliente';
+    R := await(TApiResponse, IntentarLogin(U, Clave, DOMINIO_CLIENTE));
+  end;
+
+  if R.Ok then
+  begin
+    Result.Ok := True;
+    Result.Rol := Rol;
+    // Los clientes no guardan sesión hasta que exista fDashboardCliente;
+    // si no, HaySesion los mandaría al panel de admin al recargar.
+    if Rol = 'admin' then
+      TSession.Save(R.Body);
+  end
+  else if R.Status = 400 then
+    Result.Mensaje := 'Usuario o contraseña incorrectos'
+  else if R.Status = 429 then
+    Result.Mensaje := 'Demasiados intentos. Espera un momento.'
+  else
+    Result.Mensaje := 'No se pudo conectar. Revisa el internet.';
 end;
 
 [async]

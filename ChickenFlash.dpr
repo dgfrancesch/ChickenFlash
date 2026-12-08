@@ -38,7 +38,9 @@ uses
   uPrecarga in 'Source\Infraestructure\uPrecarga.pas',
   uReLogin in 'Source\Infraestructure\uReLogin.pas',
   uHistorialService in 'Source\Domain\Services\uHistorialService.pas',
-  uIds in 'Source\Infraestructure\uIds.pas';
+  uIds in 'Source\Infraestructure\uIds.pas',
+  uClientesService in 'Source\Domain\Services\uClientesService.pas',
+  fRegistro in 'Source\Presentation\Store\fRegistro.pas' {Form14: TWebForm} {*.html};
 
 {$R *.res}
 

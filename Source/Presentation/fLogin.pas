@@ -21,8 +21,10 @@ type
     procedure btnEntrarClick(Sender: TObject);
     procedure btnVerClick(Sender: TObject);
     procedure WebFormCreate(Sender: TObject);
+    procedure btnCrearClick(Sender: TObject);
   private
     procedure AbrirDashboard;
+    procedure Form14Lista(AForm: TObject);
   public
   end;
 
@@ -34,7 +36,7 @@ implementation
 {$R *.dfm}
 
 uses
-  uAuthService, fDashboard,uShell,uNavegacion;
+  uAuthService, fDashboard, uShell, uNavegacion, fRegistro, uPie;
 
 procedure TForm1.btnVerClick(Sender: TObject);
 begin
@@ -46,8 +48,14 @@ end;
 
 procedure TForm1.WebFormCreate(Sender: TObject);
 begin
-  document.getElementById('footer').innerHTML :=
-    '&copy; ' + IntToStr(YearOf(Now)) + ' Chicken Flash • Sistema de Punto de Venta e Inventario';
+  PonerPie('footer');
+end;
+
+procedure TForm1.Form14Lista(AForm: TObject);
+begin
+  Visible := False;   // oculta el login mientras se ve el registro
+  PonerPie('footerReg');
+  Form14.titRegistro.Caption := 'Crear cuenta';
 end;
 
 procedure TForm1.AbrirDashboard;
@@ -56,6 +64,11 @@ begin
   TNavegacion.Iniciar;
   TNavegacion.IrARuta('vender', True);
   TNavegacion.IrA(TForm2);
+end;
+
+procedure TForm1.btnCrearClick(Sender: TObject);
+begin
+  Form14 := TForm14.CreateNew(@Form14Lista);
 end;
 
 procedure TForm1.btnEntrarClick(Sender: TObject);
@@ -70,8 +83,14 @@ begin
     btnEntrar.Enabled := True;
   end;
 
-  if R.Ok then
-    AbrirDashboard
+   if R.Ok then
+  begin
+    if R.Rol = 'admin' then
+      AbrirDashboard
+    else
+      // TODO: aquí irá fDashboardCliente
+      lblError.Caption := 'Tu cuenta es válida. La tienda estará disponible pronto.';
+  end
   else
     lblError.Caption := R.Mensaje;
 end;

@@ -1,0 +1,91 @@
+﻿/* ===== Registro de clientes (prefijo rg-) ===== */
+
+/* Quita el fondo blanco del contenedor que TMS Web Core pone al formulario */
+div:has(> .pagina),
+span:has(> .pagina) {
+  background: transparent !important;
+}
+
+.rg-logo {
+  width: 72px;
+  height: auto;
+  display: block;
+  filter: drop-shadow(0 6px 12px rgba(0,0,0,.45));
+}
+
+.rg-hint {
+  margin: 6px 0 0;
+  font-size: 11px;
+  line-height: 14px;
+  letter-spacing: .2px;
+  color: var(--outline);
+}
+
+/* Teléfono: código de país + número */
+.rg-tel { display: flex; gap: 8px; }
+.rg-tel .caja { flex: 1; min-width: 0; }
+
+.rg-cod {
+  flex: 0 0 140px;
+  min-width: 0;
+  height: 44px;
+  padding: 0 30px 0 14px;
+  background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394A3B8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center / 14px;
+  border: 1px solid var(--outline-variant);
+  border-radius: 20px;
+  color: var(--on-surface);
+  font-family: inherit;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  outline: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  transition: border-color var(--t-state), box-shadow var(--t-state);
+}
+.rg-cod:focus {
+  border-color: var(--secondary);
+  box-shadow: 0 0 0 3px rgba(234, 179, 8, 0.18);
+}
+.rg-cod option { background: var(--surface-container); color: var(--on-surface); }
+@media (pointer: coarse) { .rg-cod { font-size: 16px; } }
+
+/* Aviso de éxito */
+.rg-ok {
+  display: flex;
+  margin: 0;
+  padding: 10px 12px;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 20px;
+  color: #6EE7B7;
+}
+.rg-ok:empty { display: none; }
+:root[data-theme="light"] .rg-ok {
+  background: #ECFDF5;
+  border-color: #A7F3D0;
+  color: #065F46;
+}
+
+@media (max-width: 380px) { .rg-cod { flex-basis: 118px; } }
+@media (max-height: 700px) { .rg-logo { width: 56px; } }
+
+/* ===== PC: dos columnas ===== */
+@media (min-width: 900px) {
+  .tarjeta.rg-card { max-width: 760px; padding: 24px 32px; gap: 16px; }
+  .rg-card .form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 14px 16px;
+    align-items: start;
+  }
+  .rg-card .rg-full,
+  .rg-card .error,
+  .rg-card .rg-ok { grid-column: 1 / -1; }
+  .rg-card .rg-cod { flex-basis: 260px; }
+  .rg-card .btn { height: 48px; align-self: center; }
+  .rg-card .btn-primario { order: 2; }
+  .rg-card .btn-secundario { order: 1; }
+}

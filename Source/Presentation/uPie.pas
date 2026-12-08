@@ -1,4 +1,4 @@
-unit uPie;
+﻿unit uPie;
 
 interface
 
@@ -15,8 +15,7 @@ var
 begin
   E := document.getElementById(IdPie);
   if E <> nil then
-    E.innerHTML := '&copy; ' + IntToStr(YearOf(Now)) +
-      ' Chicken Flash • Sistema de Punto de Venta e Inventario';
+    E.innerHTML := '&copy;  ' + IntToStr(YearOf(Now)) + ' Mercadito Chicken Flash';
 end;
 
 end.

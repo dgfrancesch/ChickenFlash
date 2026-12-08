@@ -69,6 +69,7 @@ object Form1: TForm1
     HeightPercent = 100.000000000000000000
     WidthStyle = ssAuto
     WidthPercent = 100.000000000000000000
+    OnClick = btnCrearClick
   end
   object btnEntrar: TWebButton
     Left = 505

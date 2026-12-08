@@ -194,6 +194,12 @@
         <DCCReference Include="Source\Infraestructure\uReLogin.pas"/>
         <DCCReference Include="Source\Domain\Services\uHistorialService.pas"/>
         <DCCReference Include="Source\Infraestructure\uIds.pas"/>
+        <DCCReference Include="Source\Domain\Services\uClientesService.pas"/>
+        <DCCReference Include="Source\Presentation\Store\fRegistro.pas">
+            <Form>Form14</Form>
+            <FormType>dfm</FormType>
+            <DesignClass>TWebForm</DesignClass>
+        </DCCReference>
         <None Include="index.html"/>
         <None Include="Manifest.json"/>
         <None Include="serviceworker.js"/>
@@ -297,6 +303,7 @@
         <None Include="Css\reportes.css"/>
         <None Include="Css\caja.css"/>
         <None Include="exceljs.min.js"/>
+        <None Include="Css\registro.css"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>
@@ -566,6 +573,12 @@
                     </Platform>
                 </DeployFile>
                 <DeployFile LocalName="Css\historial.css" Configuration="Release" Class="ProjectFile">
+                    <Platform Name="Win32">
+                        <RemoteDir>.\</RemoteDir>
+                        <Overwrite>true</Overwrite>
+                    </Platform>
+                </DeployFile>
+                <DeployFile LocalName="Css\registro.css" Configuration="Release" Class="ProjectFile">
                     <Platform Name="Win32">
                         <RemoteDir>.\</RemoteDir>
                         <Overwrite>true</Overwrite>
