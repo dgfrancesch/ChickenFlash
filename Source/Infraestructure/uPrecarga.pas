@@ -57,13 +57,16 @@ begin
 end;
 
 // El service worker guarda las fotos que le falten (no se hace con "ahorro de datos" activado)
+// Se usa "ready" y no "controller": así también funciona tras una recarga dura (Ctrl+Shift+R).
 procedure PedirFotos(Urls: TJSArray);
 begin
   asm
     try {
       var ahorro = navigator.connection && navigator.connection.saveData;
-      if (!ahorro && Urls.length && navigator.serviceWorker && navigator.serviceWorker.controller) {
-        navigator.serviceWorker.controller.postMessage({ tipo: 'fotos', urls: Urls });
+      if (!ahorro && Urls.length && navigator.serviceWorker) {
+        navigator.serviceWorker.ready.then(function (reg) {
+          if (reg && reg.active) { reg.active.postMessage({ tipo: 'fotos', urls: Urls }); }
+        });
       }
     } catch (e) { }
   end;
@@ -108,7 +111,7 @@ begin
     begin
       Urls := TJSArray.new;
       for i := 0 to High(RP.Items) do
-        if RP.Items[i].FotoUrl <> '' then
+        if (RP.Items[i].FotoUrl <> '') and (Pos('blob:', RP.Items[i].FotoUrl) <> 1) then
           Urls.push(RP.Items[i].FotoUrl);
       PedirFotos(Urls);
     end;

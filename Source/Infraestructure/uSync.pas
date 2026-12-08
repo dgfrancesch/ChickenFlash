@@ -67,13 +67,12 @@ procedure Pintar(Items: TJSArray; const Usuario: string; Hechas: Integer; Fin: B
 begin
   asm
     var lista = Items || [];
-    var pend = 0, conf = 0, otros = 0, porTipo = {};
+    var pend = 0, conf = 0, otros = 0;
     lista.forEach(function (x) {
       if (x.estado === 'conflicto') { conf++; return; }
       if (x.estado !== 'pendiente') { return; }
       pend++;
       if (x.usuario && Usuario && x.usuario !== Usuario) { otros++; }
-      porTipo[x.tipo] = (porTipo[x.tipo] || 0) + 1;
     });
     window.CFPendientes = { pendientes: pend, conflictos: conf, otros: otros };
 
@@ -81,178 +80,71 @@ begin
     var off = navigator.onLine === false;
     var pedirLogin = function () { window.dispatchEvent(new Event('cf-pedir-login')); };
 
+    // por si quedó un punto flotante de una versión anterior
+    var viejo = document.getElementById('cfBurb');
+    if (viejo) { viejo.remove(); }
+
     // ================= tarjeta (mismo estilo que "Caja cerrada" de Vender) =================
     var b = document.getElementById('cfPend');
     if (pend === 0 && conf === 0 && !vencida) {
       if (b) { b.remove(); }
-    } else {
-      var tit, txt;
-      if (vencida) {
-        tit = 'Sesi\u00f3n vencida \u00b7 Inicia sesi\u00f3n';
-        txt = pend > 0
-          ? 'Sigues trabajando normal: tus pendientes se enviar\u00e1n apenas inicies sesi\u00f3n.'
-          : 'Inicia sesi\u00f3n para volver a trabajar con el servidor.';
-      } else if (pend > 0 && off) {
-        tit = 'Sin conexi\u00f3n \u00b7 Modo pendientes';
-        txt = 'Lo que hagas se guarda en este equipo y se enviar\u00e1 solo cuando vuelva el internet.';
-      } else if (pend > 0) {
-        tit = 'Enviando pendientes';
-        txt = 'Se est\u00e1n enviando al servidor. Puedes seguir trabajando.';
-      } else {
-        tit = 'Hay operaciones con conflicto';
-        txt = 'El servidor rechaz\u00f3 algo de lo hecho sin conexi\u00f3n. Revisa la cola con CFCola.lista().';
-      }
-      var partes = [];
-      if (pend > 0) { partes.push(pend + (pend === 1 ? ' pendiente' : ' pendientes') + ' por enviar'); }
-      if (conf > 0) { partes.push(conf + ' con conflicto'); }
-      if (otros > 0) { partes.push(otros + (otros === 1 ? ' es de otro usuario' : ' son de otro usuario')); }
-
-      var html = '<div class="db-caja-top"><div class="db-caja-ic"><svg class="db-i" viewBox="0 0 24 24">' +
-        '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>' +
-        '<div class="db-caja-tx"><b>' + tit + '</b><small>' + txt + '</small></div></div>' +
-        (partes.length || vencida
-          ? '<div class="db-caja-pend"><span>' + (partes.join(' \u00b7 ') || 'Sin pendientes') + '</span>' +
-            (vencida ? '<a id="cfPendLogin">Iniciar sesi\u00f3n</a>' : '') + '</div>'
-          : '');
-
-      if (!b) {
-        b = document.createElement('section');
-        b.id = 'cfPend';
-        b.className = 'db-caja';
-      }
-      if (b._h !== html) {
-        b._h = html;
-        b.innerHTML = html;
-        var lg = b.querySelector('#cfPendLogin');
-        if (lg) { lg.style.cursor = 'pointer'; lg.onclick = function (e) { e.preventDefault(); pedirLogin(); }; }
-      }
-
-      // bajo el primer encabezado visible de la pantalla actual (cualquier pantalla)
-      var h = null, hs = document.querySelectorAll('header');
-      for (var i = 0; i < hs.length; i++) {
-        if (hs[i].getClientRects().length > 0 && !b.contains(hs[i])) { h = hs[i]; break; }
-      }
-      if (h && h.parentNode) {
-        if (b.parentNode !== h.parentNode || b.previousSibling !== h) {
-          h.parentNode.insertBefore(b, h.nextSibling);
-        }
-        b.style.cssText = '';
-      } else if (!b.parentNode) {
-        b.style.cssText = 'position:fixed;left:12px;right:12px;bottom:84px;z-index:50;margin:0';
-        document.body.appendChild(b);
-      }
-    }
-
-    // ================= punto flotante (cuando son muchos) =================
-    var total = pend + Hechas;
-    var mostrar = pend >= 5 || (Hechas > 0 && pend > 0 && total >= 5);
-    var f = document.getElementById('cfBurb');
-    if (!mostrar && !Fin) {
-      if (f && !(f._finHasta > Date.now())) { f.remove(); }
       return;
     }
 
-    if (!f) {
-      f = document.createElement('div');
-      f.id = 'cfBurb';
-      var pos = { r: 12, b: null };
-      try { pos = JSON.parse(localStorage.getItem('cfaj_burbuja') || 'null') || pos; } catch (e) { }
-      f.style.cssText = 'position:fixed;z-index:3500;touch-action:none;font:700 12px system-ui,sans-serif;' +
-        'right:' + Math.min(Math.max(4, pos.r), window.innerWidth - 60) + 'px;' +
-        'bottom:' + (pos.b == null ? 'calc(var(--sh-nav-h,60px) + var(--sh-pie-h,26px) + 150px)'
-                                    : Math.min(Math.max(4, pos.b), window.innerHeight - 60) + 'px');
-      f.innerHTML =
-        '<div id="cfBurbPanel" hidden style="position:absolute;right:0;bottom:calc(100% + 8px);width:250px;' +
-          'padding:12px;border-radius:16px;background:#1b2840;border:1px solid #33425e;color:#f1f5fb;' +
-          'box-shadow:0 10px 28px rgba(0,0,0,.5);font-weight:600"></div>' +
-        '<div id="cfBurbPill" style="display:flex;align-items:center;gap:8px;padding:6px 14px 6px 6px;' +
-          'border-radius:999px;background:#1b2840;border:1px solid rgba(251,146,60,.65);color:#f1f5fb;' +
-          'box-shadow:0 6px 18px rgba(0,0,0,.45);cursor:grab;user-select:none">' +
-          '<span id="cfBurbNum" style="width:30px;height:30px;border-radius:50%;display:grid;place-items:center;' +
-            'background:rgba(251,146,60,.2);color:#fb923c"></span>' +
-          '<span style="display:flex;flex-direction:column;gap:3px"><span id="cfBurbTxt"></span>' +
-          '<i id="cfBurbBar" hidden style="display:block;width:96px;height:4px;border-radius:4px;background:#33425e;overflow:hidden">' +
-            '<b id="cfBurbFill" style="display:block;height:100%;width:0;background:#eab308"></b></i></span></div>';
-      document.body.appendChild(f);
+    var tit, txt;
+    if (vencida) {
+      tit = 'Sesi\u00f3n vencida \u00b7 Inicia sesi\u00f3n';
+      txt = pend > 0
+        ? 'Sigues trabajando normal: tus pendientes se enviar\u00e1n apenas inicies sesi\u00f3n.'
+        : 'Inicia sesi\u00f3n para volver a trabajar con el servidor.';
+    } else if (pend > 0 && off) {
+      tit = 'Sin conexi\u00f3n \u00b7 Modo pendientes';
+      txt = 'Lo que hagas se guarda en este equipo y se enviar\u00e1 solo cuando vuelva el internet.';
+    } else if (pend > 0) {
+      tit = 'Enviando pendientes';
+      txt = 'Se est\u00e1n enviando al servidor. Puedes seguir trabajando.';
+    } else {
+      tit = 'Hay operaciones con conflicto';
+      txt = 'El servidor rechaz\u00f3 algo de lo hecho sin conexi\u00f3n. Revisa la cola con CFCola.lista().';
+    }
+    var partes = [];
+    if (pend > 0) { partes.push(pend + (pend === 1 ? ' pendiente' : ' pendientes') + ' por enviar'); }
+    if (conf > 0) { partes.push(conf + ' con conflicto'); }
+    if (otros > 0) { partes.push(otros + (otros === 1 ? ' es de otro usuario' : ' son de otro usuario')); }
 
-      var pill = f.querySelector('#cfBurbPill');
-      var panel = f.querySelector('#cfBurbPanel');
-      pill.addEventListener('pointerdown', function (e) {
-        var r = f.getBoundingClientRect();
-        f._d = { sx: e.clientX, sy: e.clientY, rr: window.innerWidth - r.right, bb: window.innerHeight - r.bottom, mov: false };
-        try { pill.setPointerCapture(e.pointerId); } catch (x) { }
-      });
-      pill.addEventListener('pointermove', function (e) {
-        var d = f._d;
-        if (!d) { return; }
-        var dx = e.clientX - d.sx, dy = e.clientY - d.sy;
-        if (Math.abs(dx) + Math.abs(dy) > 6) { d.mov = true; }
-        if (d.mov) {
-          f.style.right = Math.max(4, Math.min(window.innerWidth - 60, d.rr - dx)) + 'px';
-          f.style.bottom = Math.max(4, Math.min(window.innerHeight - 60, d.bb - dy)) + 'px';
-        }
-      });
-      pill.addEventListener('pointerup', function () {
-        var d = f._d;
-        f._d = null;
-        if (!d) { return; }
-        if (d.mov) {
-          try {
-            localStorage.setItem('cfaj_burbuja', JSON.stringify({ r: parseFloat(f.style.right), b: parseFloat(f.style.bottom) }));
-          } catch (x) { }
-        } else {
-          panel.hidden = !panel.hidden;
-          // si el punto esta arriba, el detalle se abre hacia abajo
-          var rc = f.getBoundingClientRect();
-          if (rc.top < 260) { panel.style.bottom = 'auto'; panel.style.top = 'calc(100% + 8px)'; }
-          else { panel.style.top = 'auto'; panel.style.bottom = 'calc(100% + 8px)'; }
-        }
-      });
+    var html = '<div class="db-caja-top"><div class="db-caja-ic"><svg class="db-i" viewBox="0 0 24 24">' +
+      '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>' +
+      '<div class="db-caja-tx"><b>' + tit + '</b><small>' + txt + '</small></div></div>' +
+      (partes.length || vencida
+        ? '<div class="db-caja-pend"><span>' + (partes.join(' \u00b7 ') || 'Sin pendientes') + '</span>' +
+          (vencida ? '<a id="cfPendLogin">Iniciar sesi\u00f3n</a>' : '') + '</div>'
+        : '');
+
+    if (!b) {
+      b = document.createElement('section');
+      b.id = 'cfPend';
+      b.className = 'db-caja';
+    }
+    if (b._h !== html) {
+      b._h = html;
+      b.innerHTML = html;
+      var lg = b.querySelector('#cfPendLogin');
+      if (lg) { lg.style.cursor = 'pointer'; lg.onclick = function (e) { e.preventDefault(); pedirLogin(); }; }
     }
 
-    var NOM = { venta: ['venta', 'ventas'], caja_abrir: ['apertura de caja', 'aperturas de caja'],
-                caja_cerrar: ['cierre de caja', 'cierres de caja'], caja_mov: ['movimiento de caja', 'movimientos de caja'],
-                caja_quitar: ['movimiento quitado', 'movimientos quitados'], stock: ['ajuste de stock', 'ajustes de stock'],
-                abono: ['abono de deuda', 'abonos de deuda'] };
-    var num = f.querySelector('#cfBurbNum'), txtP = f.querySelector('#cfBurbTxt');
-    var bar = f.querySelector('#cfBurbBar'), fill = f.querySelector('#cfBurbFill');
-    var panelEl = f.querySelector('#cfBurbPanel');
-
-    if (Fin) {
-      f._finHasta = Date.now() + 4000;
-      num.textContent = '\u2713';
-      num.style.background = 'rgba(74,222,128,.2)';
-      num.style.color = '#4ade80';
-      txtP.textContent = 'Todo enviado';
-      bar.hidden = true;
-      panelEl.hidden = true;
-    } else {
-      f._finHasta = 0;
-      num.textContent = String(pend);
-      num.style.background = 'rgba(251,146,60,.2)';
-      num.style.color = '#fb923c';
-      if (vencida) { txtP.textContent = 'Inicia sesi\u00f3n para enviar'; }
-      else if (Hechas > 0 && !off) { txtP.textContent = 'Enviando ' + Hechas + ' de ' + total; }
-      else { txtP.textContent = pend + ' pendientes'; }
-      bar.hidden = !(Hechas > 0);
-      fill.style.width = (total > 0 ? Math.round(Hechas / total * 100) : 0) + '%';
-
-      var det = '<div style="margin-bottom:6px;color:#fb923c">' + pend + ' por enviar</div>';
-      Object.keys(porTipo).forEach(function (k) {
-        var n = porTipo[k], nm = NOM[k] || [k, k];
-        det += '<div style="color:#93a0b6;font-weight:500">' + n + ' ' + (n === 1 ? nm[0] : nm[1]) + '</div>';
-      });
-      det += '<div style="margin-top:8px;font-weight:500">' +
-        (vencida ? 'Tu sesi\u00f3n venci\u00f3. Inicia sesi\u00f3n para enviarlos.'
-          : (off ? 'Sin conexi\u00f3n: se enviar\u00e1n solos al volver el internet.' : 'Enviando al servidor...')) + '</div>';
-      if (otros > 0) { det += '<div style="margin-top:6px;font-weight:500;color:#eab308">' + otros + ' son de otro usuario: entra con esa cuenta para enviarlos.</div>'; }
-      if (vencida) { det += '<div id="cfBurbLogin" style="margin-top:10px;text-align:center;padding:8px;border-radius:999px;background:#eab308;color:#1a1300;cursor:pointer">Iniciar sesi\u00f3n</div>'; }
-      if (panelEl._h !== det) {
-        panelEl._h = det;
-        panelEl.innerHTML = det;
-        var bl = panelEl.querySelector('#cfBurbLogin');
-        if (bl) { bl.onclick = pedirLogin; }
+    // bajo el primer encabezado visible de la pantalla actual (cualquier pantalla)
+    var h = null, hs = document.querySelectorAll('header');
+    for (var i = 0; i < hs.length; i++) {
+      if (hs[i].getClientRects().length > 0 && !b.contains(hs[i])) { h = hs[i]; break; }
+    }
+    if (h && h.parentNode) {
+      if (b.parentNode !== h.parentNode || b.previousSibling !== h) {
+        h.parentNode.insertBefore(b, h.nextSibling);
       }
+      b.style.cssText = '';
+    } else if (!b.parentNode) {
+      b.style.cssText = 'position:fixed;left:12px;right:12px;bottom:84px;z-index:50;margin:0';
+      document.body.appendChild(b);
     }
   end;
 end;

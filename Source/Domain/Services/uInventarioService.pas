@@ -464,6 +464,21 @@ begin
   Result := TJSArray(TJSJSON.parse(R.Body)).length;
 end;
 
+// Con internet: se le pide al service worker que guarde las fotos que le falten, para que se
+// vean sin conexión. Solo baja las que no tiene (las demás se comprueban sin gastar datos).
+procedure PedirFotosSW(Urls: TJSArray);
+begin
+  asm
+    try {
+      var ahorro = navigator.connection && navigator.connection.saveData;
+      if (!ahorro && Urls.length && navigator.serviceWorker) {
+        navigator.serviceWorker.ready.then(function (reg) {
+          if (reg && reg.active) { reg.active.postMessage({ tipo: 'fotos', urls: Urls }); }
+        });
+      }
+    } catch (e) { }
+  end;
+end;
 { ---------- productos ---------- }
 
 class function TInventarioService.CargarProductos: TResultadoProductos;
@@ -473,6 +488,7 @@ var
   Obj: TJSObject;
   P: TProducto;
   i: Integer;
+  Urls: TJSArray;
 begin
   Result := TResultadoProductos.Create;
   R := await(TApiResponse, THttp.Send('GET',
@@ -508,6 +524,16 @@ begin
     Result.Items[i] := P;
   end;
   Result.Ok := True;
+
+  // cada vez que se leen los productos con internet se guardan las fotos que falten
+  if not R.DeCache then
+  begin
+    Urls := TJSArray.new;
+    for i := 0 to High(Result.Items) do
+      if (Result.Items[i].FotoUrl <> '') and (Pos('blob:', Result.Items[i].FotoUrl) <> 1) then
+        Urls.push(Result.Items[i].FotoUrl);
+    PedirFotosSW(Urls);
+  end;
 end;
 
 

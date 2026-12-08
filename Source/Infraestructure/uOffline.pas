@@ -661,7 +661,37 @@ begin
         }
       };
     })();
-
+           // Productos cuya foto aun no se ha subido: muestran la copia guardada en este equipo
+    window.CFDB.fotosLocales = function (ruta, r) {
+      if (ruta.indexOf('/rest/v1/productos?select=id,seccion_id,nombre') !== 0) { return Promise.resolve(r); }
+      return window.CFDB.colaAll().then(function (c) {
+        var rutas = {};
+        ((c && c.v) || []).forEach(function (x) {
+          if (x.tipo === 'foto' && x.estado === 'pendiente') { rutas[x.ruta] = true; }
+        });
+        if (!Object.keys(rutas).length) { return r; }
+        var arr;
+        try { arr = JSON.parse(r.v); } catch (e) { return r; }
+        if (!Array.isArray(arr)) { return r; }
+        var marca = '/storage/v1/object/public/productos/';
+        window.CFFotoUrls = window.CFFotoUrls || {};
+        var trabajos = [];
+        arr.forEach(function (p) {
+          var u = String(p.foto_url || ''), i = u.indexOf(marca);
+          if (i < 0) { return; }
+          var k = u.slice(i + marca.length);
+          if (!rutas[k]) { return; }
+          if (window.CFFotoUrls[k]) { p.foto_url = window.CFFotoUrls[k]; return; }
+          trabajos.push(window.CFDB.fotoGet(k).then(function (g) {
+            if (g && g.v) {
+              window.CFFotoUrls[k] = URL.createObjectURL(g.v);
+              p.foto_url = window.CFFotoUrls[k];
+            }
+          }));
+        });
+        return Promise.all(trabajos).then(function () { return { ok: true, v: JSON.stringify(arr) }; });
+      }).catch(function () { return r; });
+    };
     // Para revisar la cola desde la consola del navegador
     window.CFCola = {
       lista: function () { return window.CFDB.colaAll().then(function (r) { return r.v; }); },
@@ -725,7 +755,9 @@ end;
 class function TOffline.Aplicar(const Ruta, Cuerpo: string): TJSPromise;
 begin
   asm
-    Result = window.CFDB.rebase(Ruta, Cuerpo);
+    Result = window.CFDB.rebase(Ruta, Cuerpo).then(function (r) {
+      return window.CFDB.fotosLocales(Ruta, r);
+    });
   end;
 end;
 

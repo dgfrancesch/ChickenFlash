@@ -54,7 +54,7 @@ var CACHED_URLS = [
   "styles.css"
 ];
 
-var VERSION = "6";   // súbelo (5, 6...) para obligar a todos los dispositivos a bajar todo de nuevo
+var VERSION = "7";   // súbelo (5, 6...) para obligar a todos los dispositivos a bajar todo de nuevo
 var CACHE = CACHE_NAME + "-v" + VERSION;
 // Las fotos van en su propia caché, que NO se borra al subir VERSION: así no se vuelven a bajar
 var FOTOS = "fotos_" + CACHE_NAME;
@@ -214,11 +214,13 @@ function pedir(url, ms) {
 
 // Fotos: la copia guardada manda. Solo si no está se descarga (con CORS, para que la copia no sea
 // "opaca": las opacas ocupan muchísimo más cupo en el navegador) y se guarda para siempre.
+// Fotos: la copia guardada manda. Solo si no está se descarga (con CORS, para que la copia no sea
+// "opaca": las opacas ocupan muchísimo más cupo en el navegador) y se guarda para siempre.
 function fotoGuardada(req) {
   return caches.open(FOTOS).then(function (cache) {
-    return cache.match(req.url).then(function (hit) {
+    return cache.match(req.url, { ignoreSearch: true }).then(function (hit) {
       if (hit) return hit;
-      return pedir(req.url, 15000).then(function (res) {
+      return pedir(req.url, 30000).then(function (res) {
         if (res && res.ok) cache.put(req.url, res.clone());
         return res;
       }).catch(function () {
@@ -229,17 +231,23 @@ function fotoGuardada(req) {
 }
 
 // La app avisa qué fotos tienen los productos: se bajan las que falten, de 2 en 2
+// Fotos que se están bajando ahora mismo (para no bajar la misma dos veces)
+var bajando = {};
+
+// La app avisa qué fotos tienen los productos: se bajan las que falten, de 2 en 2
 function bajarFotos(urls) {
   return caches.open(FOTOS).then(function (cache) {
-    var cola = urls.slice();
+    var cola = urls.filter(function (u, i) { return urls.indexOf(u) === i; });
     function uno() {
       var u = cola.shift();
       if (!u) return Promise.resolve();
-      return cache.match(u).then(function (hit) {
+      if (bajando[u]) return uno();
+      return cache.match(u, { ignoreSearch: true }).then(function (hit) {
         if (hit) return;
-        return pedir(u, 20000).then(function (r) {
+        bajando[u] = true;
+        return pedir(u, 30000).then(function (r) {
           if (r && r.ok) return cache.put(u, r);
-        }).catch(function () { });
+        }).catch(function () { }).then(function () { delete bajando[u]; });
       }).then(uno);
     }
     return Promise.all([uno(), uno()]);
