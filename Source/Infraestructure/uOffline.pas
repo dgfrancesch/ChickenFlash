@@ -31,6 +31,10 @@ type
     class function Marcar(Seq: Integer; const Estado, Detalle: string): TJSPromise;
     // v = el mismo cuerpo, ajustado con lo pendiente (stock, jabas, ventas de hoy, caja)
     class function Aplicar(const Ruta, Cuerpo: string): TJSPromise;
+        // fotos pendientes de subir (se guardan en el equipo): v = el archivo o null
+    class function FotoGuardar(const Ruta: string; Archivo: TJSObject): TJSPromise;
+    class function FotoLeer(const Ruta: string): TJSPromise;
+    class function FotoQuitar(const Ruta: string): TJSPromise;
   end;
 
 implementation
@@ -44,14 +48,15 @@ begin
       var r2 = function (x) { return Math.round(x * 100) / 100; };
       var isoDe = function (ms) { return new Date(ms).toISOString(); };
 
-      function abrir() {
+            function abrir() {
         if (dbp) { return dbp; }
         dbp = new Promise(function (ok, no) {
-          var rq = indexedDB.open('chickenflash', 1);
+          var rq = indexedDB.open('chickenflash', 2);
           rq.onupgradeneeded = function () {
             var db = rq.result;
             if (!db.objectStoreNames.contains('cache')) { db.createObjectStore('cache', { keyPath: 'k' }); }
             if (!db.objectStoreNames.contains('cola')) { db.createObjectStore('cola', { keyPath: 'seq', autoIncrement: true }); }
+            if (!db.objectStoreNames.contains('fotos')) { db.createObjectStore('fotos', { keyPath: 'k' }); }
           };
           rq.onsuccess = function () { ok(rq.result); };
           rq.onerror = function () { dbp = null; no(rq.error); };
@@ -291,6 +296,16 @@ begin
         cacheClear: function () {
           return seguro(tx('cache', 'readwrite', function (s) { return s.clear(); }));
         },
+                fotoPut: function (k, blob) {
+          return seguro(tx('fotos', 'readwrite', function (s) { return s.put({ k: k, b: blob }); }));
+        },
+        fotoGet: function (k) {
+          return seguro(tx('fotos', 'readonly', function (s) { return s.get(k); })
+            .then(function (r) { return r ? r.b : null; }));
+        },
+        fotoDel: function (k) {
+          return seguro(tx('fotos', 'readwrite', function (s) { return s.delete(k); }));
+        },
         colaAll: function () { return seguro(todas()); },
         colaDel: function (seq) {
           return seguro(tx('cola', 'readwrite', function (s) { return s.delete(seq); }));
@@ -313,7 +328,7 @@ begin
         },
 
         // Guarda una operación y de su cuerpo saca lo que cambia en pantalla
-                    encolar: function (tipo, ruta, cuerpo, usuario) {
+                            encolar: function (tipo, ruta, cuerpo, usuario) {
           var b = {};
           try { b = JSON.parse(cuerpo) || {}; } catch (e) { b = {}; }
           var ms = function (v) { return v ? new Date(v).getTime() : Date.now(); };
@@ -365,6 +380,17 @@ begin
             it.pagos = inf.pagos || [];
             it.deuda = !!inf.deuda;
             it.efecto = inf.efecto || [];
+          } else if (tipo === 'producto') {
+            // producto creado o editado: lo que se manda tal cual al servidor
+            var pp = b.p_producto || {};
+            it.fecha = ms(b.p_hora);
+            it.pid = Number(pp.id) || 0;
+            it.prod = pp;
+          } else if (tipo === 'seccion') {
+            var ss = b.p_seccion || {};
+            it.fecha = ms(b.p_hora);
+            it.sid = Number(ss.id) || 0;
+            it.sec = ss;
           } else if (tipo === 'caja_abrir') {
             it.fecha = ms(b.p_hora);
             it.fondo = Number(b.p_fondo) || 0;
@@ -390,19 +416,22 @@ begin
         },
 
         // Ajusta una lectura con lo que sigue pendiente de enviar
-                       rebase: function (ruta, cuerpo) {
+                              rebase: function (ruta, cuerpo) {
           var esP = ruta.indexOf('/rest/v1/productos?') === 0;
+          var esPL = ruta.indexOf('/rest/v1/productos?select=id,seccion_id,nombre') === 0;
           var esJ = ruta.indexOf('/rest/v1/jabas?') === 0;
+          var esS = ruta.indexOf('/rest/v1/secciones?select=id,nombre,orden,activa') === 0;
           var esV = ruta.indexOf('/rest/v1/ventas?select=total_cup') === 0;
           var esH = ruta.indexOf('/rest/v1/ventas?select=id,fecha') === 0;
           var esC = ruta === '/rest/v1/rpc/caja_resumen';
           var esE = ruta === '/rest/v1/rpc/caja_estado';
           var esD = ruta === '/rest/v1/rpc/deudores_con_saldo';
-          if (!esP && !esJ && !esV && !esH && !esC && !esE && !esD) { return Promise.resolve({ ok: true, v: cuerpo }); }
+          if (!esP && !esJ && !esS && !esV && !esH && !esC && !esE && !esD) { return Promise.resolve({ ok: true, v: cuerpo }); }
           return todas().then(function (all) {
             var pend = (all || []).filter(function (x) { return x.estado === 'pendiente'; });
             var ventas = pend.filter(function (x) { return x.tipo === 'venta'; });
             var anuls = pend.filter(function (x) { return x.tipo === 'anular'; });
+            var prods = pend.filter(function (x) { return x.tipo === 'producto'; });
             if (!pend.length) { return cuerpo; }
             var obj;
             try { obj = JSON.parse(cuerpo); } catch (e) { return cuerpo; }
@@ -427,6 +456,26 @@ begin
                 abierta: b ? { id: b.id, abierto_en: b.abierto_en, fondo: b.fondo, ventas: t.ventas,
                                num_ventas: t.num_ventas, efectivo: t.efectivo, esperado: t.esperado } : null,
                 pendientes: S.pendientes });
+            }
+
+            // secciones creadas o editadas sin conexion
+            if (esS) {
+              var secs = pend.filter(function (x) { return x.tipo === 'seccion'; });
+              if (!Array.isArray(obj) || !secs.length) { return cuerpo; }
+              secs.forEach(function (x) {
+                var q = x.sec || {}, e = null;
+                for (var i = 0; i < obj.length; i++) { if (obj[i].id === q.id) { e = obj[i]; break; } }
+                if (!e) {
+                  if (q.nombre == null) { return; }
+                  obj.push({ id: q.id, nombre: q.nombre, orden: Number(q.orden) || 0, activa: q.activa !== false });
+                  return;
+                }
+                if (q.nombre != null) { e.nombre = q.nombre; }
+                if (q.orden != null) { e.orden = Number(q.orden); }
+                if (q.activa != null) { e.activa = !!q.activa; }
+              });
+              obj.sort(function (a, b) { return (Number(a.orden) || 0) - (Number(b.orden) || 0) || (a.id - b.id); });
+              return JSON.stringify(obj);
             }
 
             // deudas hechas sin conexion: aparecen en Deudas con id negativo y marcadas "pendiente";
@@ -542,9 +591,25 @@ begin
 
             var arr = obj;
             var stocks = pend.filter(function (x) { return x.tipo === 'stock'; });
-            if (!Array.isArray(arr) || (!ventas.length && !anuls.length && !(esP && stocks.length))) { return cuerpo; }
+            var hayP = prods.length > 0 && (esP || esJ);
+            if (!Array.isArray(arr) || (!ventas.length && !anuls.length && !hayP && !(esP && stocks.length))) { return cuerpo; }
             if (esP) {
               var resta = {};
+              // productos nuevos o editados sin conexion
+              var CAMPOS = ['seccion_id', 'nombre', 'tipo_venta', 'libras_por_paquete', 'costo_cup',
+                            'costo_extra_cup', 'insumo_cup', 'precio_cup', 'visible', 'nota', 'foto_url'];
+              prods.forEach(function (x) {
+                var q = x.prod || {};
+                if (esPL) {
+                  var e = arr.filter(function (p) { return p.id === x.pid; })[0];
+                  if (!e) {
+                    e = { id: x.pid, stock: Number(q.stock) || 0, activo: true };
+                    arr.push(e);
+                  }
+                  CAMPOS.forEach(function (k) { if (q[k] !== undefined) { e[k] = q[k]; } });
+                }
+                if (q.stock_delta) { resta[x.pid] = (resta[x.pid] || 0) - Number(q.stock_delta); }
+              });
               ventas.forEach(function (x) {
                 (x.efecto || []).forEach(function (e) { resta[e.p] = (resta[e.p] || 0) + e.c; });
               });
@@ -558,6 +623,21 @@ begin
                 if (resta[p.id]) { p.stock = Math.round((Number(p.stock) - resta[p.id]) * 1000) / 1000; }
               });
             } else if (esJ) {
+              // jabas de productos guardados sin conexion
+              var mp = /producto_id=eq\.(\d+)/.exec(ruta);
+              var soloP = mp ? Number(mp[1]) : 0;
+              prods.forEach(function (x) {
+                var q = x.prod || {};
+                if (!q.tocar_jabas) { return; }
+                var lista = q.jabas || [], ids = {};
+                lista.forEach(function (j) { ids[j.id] = true; });
+                arr = arr.filter(function (j) { return j.producto_id !== x.pid || ids[j.id]; });
+                lista.forEach(function (j) {
+                  var e = arr.filter(function (z) { return z.id === j.id; })[0];
+                  if (e) { e.peso = j.peso; }
+                  else if (!soloP || soloP === x.pid) { arr.push({ id: j.id, producto_id: x.pid, peso: j.peso }); }
+                });
+              });
               var usadas = {};
               ventas.forEach(function (x) {
                 (x.efecto || []).forEach(function (e) { if (e.j != null) { usadas[e.j] = true; } });
@@ -646,6 +726,27 @@ class function TOffline.Aplicar(const Ruta, Cuerpo: string): TJSPromise;
 begin
   asm
     Result = window.CFDB.rebase(Ruta, Cuerpo);
+  end;
+end;
+
+class function TOffline.FotoGuardar(const Ruta: string; Archivo: TJSObject): TJSPromise;
+begin
+  asm
+    Result = window.CFDB.fotoPut(Ruta, Archivo);
+  end;
+end;
+
+class function TOffline.FotoLeer(const Ruta: string): TJSPromise;
+begin
+  asm
+    Result = window.CFDB.fotoGet(Ruta);
+  end;
+end;
+
+class function TOffline.FotoQuitar(const Ruta: string): TJSPromise;
+begin
+  asm
+    Result = window.CFDB.fotoDel(Ruta);
   end;
 end;
 

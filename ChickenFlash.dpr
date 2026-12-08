@@ -37,7 +37,8 @@ uses
   uSync in 'Source\Infraestructure\uSync.pas',
   uPrecarga in 'Source\Infraestructure\uPrecarga.pas',
   uReLogin in 'Source\Infraestructure\uReLogin.pas',
-  uHistorialService in 'Source\Domain\Services\uHistorialService.pas';
+  uHistorialService in 'Source\Domain\Services\uHistorialService.pas',
+  uIds in 'Source\Infraestructure\uIds.pas';
 
 {$R *.res}
 

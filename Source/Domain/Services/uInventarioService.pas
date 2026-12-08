@@ -7,6 +7,7 @@ uses
 
 type
   TPesos = array of Double;
+  TEnteros = array of Integer;
 
   TSeccion = class
   public
@@ -67,13 +68,15 @@ type
     Ok: Boolean;
     Error: string;              // si Ok = True y Error <> '' es un aviso (ej. fallaron las jabas)
     Id: Integer;                // id del producto creado
+    Pendiente: Boolean;         // True = quedó en la cola y se enviará sola
   end;
 
   TResultadoFoto = class
   public
     Ok: Boolean;
     Error: string;
-    Url: string;                // dirección pública de la foto subida
+    Url: string;                // dirección pública de la foto
+    Pendiente: Boolean;         // True = se guardó en el equipo y se subirá sola
   end;
 
   TProductoNuevo = record
@@ -86,11 +89,13 @@ type
     CostoExtra: Double;
     Insumo: Double;
     Precio: Double;             // CUP
-    Stock: Double;
+    Stock: Double;              // al crear: stock inicial
+    StockDelta: Double;         // al editar: diferencia respecto al stock que se vio al abrir
     Visible: Boolean;
-    FotoUrl: string;            // foto nueva ya subida ('' = no cambia)
+    FotoUrl: string;            // foto nueva ya lista ('' = no cambia)
     QuitarFoto: Boolean;        // al editar: dejar el producto sin foto
     Jabas: TPesos;              // pesos de las jabas (solo si TipoVenta = 'lb')
+    JabaIds: TEnteros;          // id de cada jaba (0 = nueva); mismo orden que Jabas
     TocarJabas: Boolean;        // False = no modificar las jabas guardadas
   end;
 
@@ -125,6 +130,13 @@ type
     class function ContarProductos(SeccionId: Integer): Integer;
     [async]
     class function SubirFoto(Archivo: TJSObject): TResultadoFoto;
+        // Prepara la foto de un producto: con internet la sube ya; sin conexión la guarda en el
+    // equipo y se sube sola al volver. Url = dirección final (ya calculada).
+    [async]
+    class function PrepararFoto(Archivo: TJSObject): TResultadoFoto;
+    // Crea o edita el producto con ese Id por la cola ordenada (guardar_producto)
+    [async]
+    class function GuardarProducto(Id: Integer; P: TProductoNuevo; Editando: Boolean): TResultado;
     [async]
     class function BorrarFoto(const Url: string): TResultado;
     // jabas: ProductoId = 0 devuelve las disponibles de todos los productos
@@ -141,7 +153,7 @@ type
 implementation
 
 uses
-  uSession, uConfig, uSync;
+  uSession, uConfig, uSync, uOffline, uIds;
 
 const
   // Valores que acepta productos.tipo_venta en la BD
@@ -187,6 +199,19 @@ begin
     Result = new Date().toISOString();
   end;
 end;
+
+// Envuelve los datos en el cuerpo de una operación idempotente (p_op_id) con su hora real
+function CuerpoOperacion(const Clave: string; Datos: TJSObject): string;
+var
+  O: TJSObject;
+begin
+  O := TJSObject.new;
+  O['p_op_id'] := NuevoUuid;
+  O[Clave] := Datos;
+  O['p_hora'] := HoraIso;
+  Result := TJSJSON.stringify(O);
+end;
+
 
 // Los campos vacíos de la BD llegan como null: se leen como '' o 0
 function TextoJS(V: JSValue): string;
@@ -299,33 +324,22 @@ end;
 
 class function TInventarioService.CargarSecciones: TResultadoSecciones;
 var
-  R: TApiResponse;
-  Arr: TJSArray;
-  Obj: TJSObject;
-  S: TSeccion;
-  i: Integer;
+  T: TResultadoSecciones;
+  i, N: Integer;
 begin
   Result := TResultadoSecciones.Create;
-  R := await(TApiResponse, THttp.Send('GET',
-    '/rest/v1/secciones?select=id,nombre&activa=eq.true&order=orden.asc,nombre.asc',
-    '', Token));
-  if not R.Ok then
-  begin
-    Result.Error := MensajeError(R);
-    Exit;
-  end;
-
-  Arr := TJSArray(TJSJSON.parse(R.Body));
-  SetLength(Result.Items, Arr.length);
-  for i := 0 to Arr.length - 1 do
-  begin
-    Obj := TJSObject(Arr[i]);
-    S := TSeccion.Create;
-    S.Id := Integer(Obj['id']);
-    S.Nombre := string(Obj['nombre']);
-    Result.Items[i] := S;
-  end;
-  Result.Ok := True;
+  T := await(TResultadoSecciones, CargarSeccionesTodas);
+  Result.Ok := T.Ok;
+  Result.Error := T.Error;
+  if not T.Ok then Exit;
+  N := 0;
+  for i := 0 to High(T.Items) do
+    if T.Items[i].Activa then
+    begin
+      SetLength(Result.Items, N + 1);
+      Result.Items[N] := T.Items[i];
+      Inc(N);
+    end;
 end;
 
 class function TInventarioService.CargarSeccionesTodas: TResultadoSecciones;
@@ -364,18 +378,28 @@ end;
 class function TInventarioService.CrearSeccion(const Nombre: string; Orden: Integer;
   Activa: Boolean): TResultado;
 var
-  O: TJSObject;
+  Q: TJSObject;
+  Id: Integer;
   R: TApiResponse;
 begin
   Result := TResultado.Create;
-  O := TJSObject.new;
-  O['nombre'] := Trim(Nombre);
-  O['orden'] := Orden;
-  O['activa'] := Activa;
-  O['visible'] := True;
-  R := await(TApiResponse, THttp.Send('POST', '/rest/v1/secciones',
-    TJSJSON.stringify(O), Token));
+  Id := await(Integer, TIds.Obtener('s'));
+  if Id = 0 then
+  begin
+    Result.Error := 'No hay números reservados para secciones nuevas. Conéctate a internet una vez e intenta de nuevo.';
+    Exit;
+  end;
+
+  Q := TJSObject.new;
+  Q['id'] := Id;
+  Q['nombre'] := Trim(Nombre);
+  Q['orden'] := Orden;
+  Q['activa'] := Activa;
+  R := await(TApiResponse, TSync.Escribir('seccion', '/rest/v1/rpc/guardar_seccion',
+    CuerpoOperacion('p_seccion', Q)));
   Result.Ok := R.Ok;
+  Result.Id := Id;
+  Result.Pendiente := R.Pendiente;
   if not R.Ok then
     Result.Error := MensajeError(R);
 end;
@@ -383,22 +407,19 @@ end;
 class function TInventarioService.ActualizarSeccion(Id: Integer; const Campo: string;
   Valor: JSValue): TResultado;
 var
-  O: TJSObject;
+  Q: TJSObject;
   R: TApiResponse;
 begin
   Result := TResultado.Create;
-  O := TJSObject.new;
-  O[Campo] := Valor;
-  R := await(TApiResponse, THttp.Send('PATCH', '/rest/v1/secciones?id=eq.' + IntToStr(Id),
-    TJSJSON.stringify(O), Token));
+  Q := TJSObject.new;
+  Q['id'] := Id;
+  Q[Campo] := Valor;
+  R := await(TApiResponse, TSync.Escribir('seccion', '/rest/v1/rpc/guardar_seccion',
+    CuerpoOperacion('p_seccion', Q)));
   Result.Ok := R.Ok;
+  Result.Pendiente := R.Pendiente;
   if not R.Ok then
-    Result.Error := MensajeError(R)
-  else if Trim(R.Body) = '[]' then
-  begin
-    Result.Ok := False;
-    Result.Error := 'No tienes permiso para cambiar secciones.';
-  end;
+    Result.Error := MensajeError(R);
 end;
 
 class function TInventarioService.EliminarSeccion(Id: Integer): TResultado;
@@ -489,108 +510,119 @@ begin
   Result.Ok := True;
 end;
 
-function ArmarJson(P: TProductoNuevo; Editando: Boolean): string;
+
+
+// Datos del producto tal como los recibe guardar_producto.
+// Al crear manda 'stock'; al editar manda 'stock_delta' (la diferencia, no el valor final).
+function CuerpoProducto(Id: Integer; P: TProductoNuevo; Editando: Boolean): TJSObject;
 var
-  O: TJSObject;
+  Q, J: TJSObject;
+  A: TJSArray;
+  i: Integer;
+  ConJabas: Boolean;
 begin
-  O := TJSObject.new;
-  O['seccion_id'] := P.SeccionId;
-  O['nombre'] := Trim(P.Nombre);
-  O['costo_cup'] := Redondear(P.Costo, 2);
-  O['costo_extra_cup'] := Redondear(P.CostoExtra, 2);
-  O['insumo_cup'] := Redondear(P.Insumo, 2);
-  O['precio_cup'] := Redondear(P.Precio, 2);
-  O['visible'] := P.Visible;
-  if P.FotoUrl <> '' then
-    O['foto_url'] := P.FotoUrl
-  else if Editando and P.QuitarFoto then
-    O['foto_url'] := null;                      // dejar el producto sin foto
+  Q := TJSObject.new;
+  Q['id'] := Id;
+  Q['seccion_id'] := P.SeccionId;
+  Q['nombre'] := Trim(P.Nombre);
+  Q['costo_cup'] := Redondear(P.Costo, 2);
+  Q['costo_extra_cup'] := Redondear(P.CostoExtra, 2);
+  Q['insumo_cup'] := Redondear(P.Insumo, 2);
+  Q['precio_cup'] := Redondear(P.Precio, 2);
+  Q['visible'] := P.Visible;
   if Trim(P.Nota) <> '' then
-    O['nota'] := Trim(P.Nota)
-  else if Editando then
-    O['nota'] := null;                          // permite borrar la nota
+    Q['nota'] := Trim(P.Nota)
+  else
+    Q['nota'] := null;                          // permite borrar la nota
+  if P.FotoUrl <> '' then
+    Q['foto_url'] := P.FotoUrl
+  else if Editando and P.QuitarFoto then
+    Q['foto_url'] := null;                      // dejar el producto sin foto
 
   if P.TipoVenta = 'paq' then
   begin
-    O['tipo_venta'] := TV_PAQUETE;
-    O['libras_por_paquete'] := Redondear(P.LibrasPorPaquete, 3);
-    O['stock'] := Round(P.Stock);
+    Q['tipo_venta'] := TV_PAQUETE;
+    Q['libras_por_paquete'] := Redondear(P.LibrasPorPaquete, 3);
+    if Editando then Q['stock_delta'] := Round(P.StockDelta) else Q['stock'] := Round(P.Stock);
   end
   else if P.TipoVenta = 'u' then
   begin
-    O['tipo_venta'] := TV_UNIDAD;
-    O['stock'] := Round(P.Stock);
-    if Editando then O['libras_por_paquete'] := null;
+    Q['tipo_venta'] := TV_UNIDAD;
+    Q['libras_por_paquete'] := null;
+    if Editando then Q['stock_delta'] := Round(P.StockDelta) else Q['stock'] := Round(P.Stock);
   end
   else
   begin
-    O['tipo_venta'] := TV_LIBRA;
-    O['stock'] := Redondear(P.Stock, 3);
-    if Editando then O['libras_por_paquete'] := null;
+    Q['tipo_venta'] := TV_LIBRA;
+    Q['libras_por_paquete'] := null;
+    if Editando then Q['stock_delta'] := Redondear(P.StockDelta, 3) else Q['stock'] := Redondear(P.Stock, 3);
   end;
-  Result := TJSJSON.stringify(O);
+
+  // jabas (solo productos por libra y si la pantalla las cargó bien)
+  ConJabas := (P.TipoVenta = 'lb') and P.TocarJabas;
+  Q['tocar_jabas'] := ConJabas;
+  if ConJabas then
+  begin
+    A := TJSArray.new;
+    for i := 0 to High(P.Jabas) do
+    begin
+      J := TJSObject.new;
+      J['id'] := P.JabaIds[i];
+      J['peso'] := Redondear(P.Jabas[i], 3);
+      A.push(J);
+    end;
+    Q['jabas'] := A;
+  end;
+  Result := Q;
 end;
 
 class function TInventarioService.CrearProducto(P: TProductoNuevo): TResultado;
 var
-  R: TApiResponse;
-  Arr: TJSArray;
-  Nuevo: Integer;
-  RJ: TResultado;
+  Id: Integer;
 begin
   Result := TResultado.Create;
-  R := await(TApiResponse, THttp.Send('POST', '/rest/v1/productos',
-    ArmarJson(P, False), Token));
-  if not R.Ok then
+  // el producto nuevo usa un número ya reservado: se puede vender aunque no haya conexión
+  Id := await(Integer, TIds.Obtener('p'));
+  if Id = 0 then
   begin
-    Result.Error := MensajeError(R);
+    Result.Error := 'No hay números reservados para productos nuevos. Conéctate a internet una vez e intenta de nuevo.';
     Exit;
   end;
-  Result.Ok := True;
-
-  // sin jabas no hay nada más que hacer
-  if (P.TipoVenta <> 'lb') or (Length(P.Jabas) = 0) then Exit;
-
-  // necesitamos el id del producto recién creado para colgarle las jabas
-  Nuevo := 0;
-  if Copy(Trim(R.Body), 1, 1) = '[' then
-  begin
-    Arr := TJSArray(TJSJSON.parse(R.Body));
-    if Arr.length > 0 then
-      Nuevo := Integer(TJSObject(Arr[0])['id']);
-  end;
-  if Nuevo = 0 then
-  begin
-    R := await(TApiResponse, THttp.Send('GET',
-      '/rest/v1/productos?select=id&seccion_id=eq.' + IntToStr(P.SeccionId)
-      + '&nombre=eq.' + UrlEnc(Trim(P.Nombre)) + '&order=id.desc&limit=1', '', Token));
-    if R.Ok then
-    begin
-      Arr := TJSArray(TJSJSON.parse(R.Body));
-      if Arr.length > 0 then
-        Nuevo := Integer(TJSObject(Arr[0])['id']);
-    end;
-  end;
-  Result.Id := Nuevo;
-
-  if Nuevo = 0 then
-  begin
-    Result.Error := 'Producto guardado, pero no se pudieron guardar las jabas. Edítalo y agrégalas.';
-    Exit;
-  end;
-  RJ := await(TResultado, GuardarJabas(Nuevo, P.Jabas));
-  if not RJ.Ok then
-    Result.Error := 'Producto guardado, pero fallaron las jabas. Edítalo y agrégalas.';
+  Result := await(TResultado, GuardarProducto(Id, P, False));
 end;
 
 class function TInventarioService.ActualizarProducto(Id: Integer; P: TProductoNuevo): TResultado;
+begin
+  Result := await(TResultado, GuardarProducto(Id, P, True));
+end;
+
+class function TInventarioService.GuardarProducto(Id: Integer; P: TProductoNuevo;
+  Editando: Boolean): TResultado;
 var
   R: TApiResponse;
-  RJ: TResultado;
+  i, N: Integer;
 begin
   Result := TResultado.Create;
-  R := await(TApiResponse, THttp.Send('PATCH', '/rest/v1/productos?id=eq.' + IntToStr(Id),
-    ArmarJson(P, True), Token));
+
+  // cada jaba nueva usa también un número reservado
+  if (P.TipoVenta = 'lb') and P.TocarJabas then
+  begin
+    SetLength(P.JabaIds, Length(P.Jabas));
+    for i := 0 to High(P.Jabas) do
+      if P.JabaIds[i] <= 0 then
+      begin
+        N := await(Integer, TIds.Obtener('j'));
+        if N = 0 then
+        begin
+          Result.Error := 'No hay números reservados para jabas nuevas. Conéctate a internet una vez e intenta de nuevo.';
+          Exit;
+        end;
+        P.JabaIds[i] := N;
+      end;
+  end;
+
+  R := await(TApiResponse, TSync.Escribir('producto', '/rest/v1/rpc/guardar_producto',
+    CuerpoOperacion('p_producto', CuerpoProducto(Id, P, Editando))));
   if not R.Ok then
   begin
     Result.Error := MensajeError(R);
@@ -598,14 +630,9 @@ begin
   end;
   Result.Ok := True;
   Result.Id := Id;
-
-  // las jabas solo se tocan en productos por libra y si la pantalla las cargó bien
-  if (P.TipoVenta = 'lb') and P.TocarJabas then
-  begin
-    RJ := await(TResultado, GuardarJabas(Id, P.Jabas));
-    if not RJ.Ok then
-      Result.Error := 'Producto actualizado, pero fallaron las jabas. Vuelve a editarlo.';
-  end;
+  Result.Pendiente := R.Pendiente;
+  if R.Pendiente then
+    Result.Error := 'Guardado en este equipo: se enviará solo al volver el internet.';
 end;
 
 class function TInventarioService.ActualizarStock(Id: Integer; Stock: Double): TResultado;
@@ -621,6 +648,58 @@ begin
   Result.Ok := R.Ok;
   if not R.Ok then
     Result.Error := MensajeError(R);
+end;
+
+class function TInventarioService.PrepararFoto(Archivo: TJSObject): TResultadoFoto;
+var
+  Ruta: string;
+  Res: TJSObject;
+  Estado: Integer;
+begin
+  Result := TResultadoFoto.Create;
+  Ruta := NuevaRuta;
+  Result.Url := SB_URL + '/storage/v1/object/public/productos/' + Ruta;   // dirección final, ya conocida
+
+  // con internet se sube ya, y si falla se avisa (como antes)
+  if not THttp.SinRedSospechada then
+  begin
+    Res := await(TJSObject, SubirFetch(Archivo, SB_URL, Ruta, SB_KEY, Token));
+    Estado := Integer(Res['status']);
+    if (Estado >= 200) and (Estado < 300) then
+    begin
+      Result.Ok := True;
+      Exit;
+    end;
+    if Estado <> 0 then
+    begin
+      console.log('Error subiendo foto ' + IntToStr(Estado) + ': ' + string(Res['body']));
+      Result.Url := '';
+      if (Estado = 400) or (Estado = 401) or (Estado = 403) then
+        Result.Error := 'Sin permiso para subir fotos (revisa las políticas de Storage).'
+      else
+        Result.Error := 'No se pudo subir la foto (' + IntToStr(Estado) + ').';
+      Exit;
+    end;
+  end;
+
+  // sin conexión: la foto se guarda en el equipo y se sube sola (antes que el producto)
+  Res := await(TJSObject, TOffline.FotoGuardar(Ruta, Archivo));
+  if not Boolean(Res['ok']) then
+  begin
+    Result.Url := '';
+    Result.Error := 'No se pudo guardar la foto en este equipo.';
+    Exit;
+  end;
+  Res := await(TJSObject, TOffline.Encolar('foto', Ruta, '{}', TSession.UserId));
+  if not Boolean(Res['ok']) then
+  begin
+    Result.Url := '';
+    Result.Error := 'No se pudo guardar la foto en este equipo.';
+    Exit;
+  end;
+  Result.Ok := True;
+  Result.Pendiente := True;
+  TSync.Refrescar;
 end;
 
 class function TInventarioService.AjustarStockDelta(Id: Integer; Delta: Double): TResultado;

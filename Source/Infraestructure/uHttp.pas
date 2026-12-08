@@ -54,6 +54,9 @@ type
     class procedure RedRecuperada;
     // Después de iniciar sesión otra vez: se vuelve a trabajar con el servidor y se envía lo pendiente
     class procedure SesionRestablecida;
+     // Sube una foto al almacenamiento (Storage). Renueva el token si hace falta.
+    [async]
+    class function SubirFoto(const Ruta: string; Archivo: TJSObject; const Token: string): TApiResponse;
   end;
 
 implementation
@@ -150,6 +153,23 @@ begin
     Result = fetch(Url, { method: 'GET', mode: 'no-cors', signal: ctrl.signal, cache: 'no-store' })
       .then(function () { clearTimeout(timer); return { ok: true }; })
       .catch(function () { clearTimeout(timer); return { ok: false }; });
+  end;
+end;
+
+// Nunca falla: devuelve {status, body}. Sin red o tiempo agotado => status 0.
+function SubirFetchJS(const Base, Ruta, ApiKey, Token: string; Archivo: TJSObject; Ms: Integer): TJSPromise;
+begin
+  asm
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, Ms);
+    Result = fetch(Base + '/storage/v1/object/productos/' + Ruta, {
+      method: 'POST',
+      headers: { 'apikey': ApiKey, 'Authorization': 'Bearer ' + Token, 'Content-Type': 'image/jpeg' },
+      body: Archivo,
+      signal: ctrl.signal
+    }).then(function (r) {
+      return r.text().then(function (t) { clearTimeout(timer); return { status: r.status, body: t }; });
+    }).catch(function () { clearTimeout(timer); return { status: 0, body: '' }; });
   end;
 end;
 
@@ -375,6 +395,54 @@ begin
     Res := await(TJSObject, TOffline.Aplicar(Path, Result.Body));
     if not isNull(Res['v']) then
       Result.Body := string(Res['v']);
+  end;
+end;
+
+class function THttp.SubirFoto(const Ruta: string; Archivo: TJSObject; const Token: string): TApiResponse;
+var
+  Res: TJSObject;
+  Estado: Integer;
+begin
+  Result := TApiResponse.Create;
+  if SinRedSospechada then
+  begin
+    Result.Status := 0;
+    Exit;
+  end;
+
+  Res := await(TJSObject, SubirFetchJS(SB_URL, Ruta, SB_KEY, Token, Archivo, 60000));
+  Result.Status := Integer(Res['status']);
+
+  // token vencido: se renueva en silencio y se repite una vez
+  if (Result.Status = 401) and (Token <> '') then
+  begin
+    Estado := await(Integer, Renovar);
+    if Estado = 1 then
+    begin
+      Res := await(TJSObject, SubirFetchJS(SB_URL, Ruta, SB_KEY, TSession.Token, Archivo, 60000));
+      Result.Status := Integer(Res['status']);
+    end
+    else if Estado = -1 then
+    begin
+      SesionPerdida;
+      Result.Status := 0;
+      Exit;
+    end;
+  end;
+
+  Result.Body := string(Res['body']);
+  Result.Ok := (Result.Status >= 200) and (Result.Status < 300);
+
+  if Result.Status = 0 then
+  begin
+    FSinRedHasta := Ahora + PAUSA_SIN_RED;
+    MarcarRed(False);
+  end
+  else
+  begin
+    FSinRedHasta := 0;
+    FUltimoContacto := Ahora;
+    MarcarRed(True);
   end;
 end;
 

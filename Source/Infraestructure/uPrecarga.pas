@@ -24,7 +24,7 @@ implementation
 
 uses
   uSession, uHttp, uInventarioService, uDeudasService, uCajaService,
-  uReportesService, uTasas, uHistorialService;
+  uReportesService, uTasas, uHistorialService, uIds;
 
 var
   FUltima: Double;
@@ -80,11 +80,15 @@ var
   T: TTasasCup;
   Urls: TJSArray;
   i: Integer;
+  B: Boolean;
 begin
   if (not TSession.Existe) or THttp.SinRedSospechada then Exit;
   if (FUltima > 0) and (Ahora - FUltima < 600000) then Exit;
   FUltima := Ahora;
   try
+    // números reservados para crear productos, jabas y secciones sin conexión
+    B := await(Boolean, TIds.Rellenar);
+
     RD := await(TResultadoDeudas, TDeudasService.Cargar);
     RC := await(TResultadoCaja, TCajaService.Leer('resumen'));
     RC := await(TResultadoCaja, TCajaService.Leer('historial:30'));

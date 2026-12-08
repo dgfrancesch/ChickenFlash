@@ -63,6 +63,8 @@ type
     FQuitarFoto: Boolean;   // se quitó la foto que tenía
     FJabas: TPesos;         // pesos de las jabas (solo productos por libra)
     FJabasListas: Boolean;  // False = no se pudieron cargar las jabas guardadas: no tocarlas
+        FJabaIds: TEnteros;     // id de cada jaba de FJabas (0 = nueva, aún sin número)
+    FStockOriginal: Double; // stock que se vio al abrir el producto (para mandar solo la diferencia)
     [async]
     procedure CargarParaEditar;
     procedure PonerVisible(Si: Boolean);
@@ -326,6 +328,7 @@ begin
   PonerNum(edtAddInsumo.ElementHandle, P.Insumo);
   PonerNum(edtAddPrecio.ElementHandle, P.Precio);
   PonerNum(edtAddStock.ElementHandle, P.Stock);
+  FStockOriginal := P.Stock;                   // al guardar se manda solo la diferencia
   PonerVisible(P.Visible);
 
   FFotoUrl := P.FotoUrl;
@@ -343,8 +346,12 @@ begin
   if RJ.Ok then
   begin
     SetLength(FJabas, Length(RJ.Items));
+    SetLength(FJabaIds, Length(RJ.Items));
     for i := 0 to High(RJ.Items) do
+    begin
       FJabas[i] := RJ.Items[i].Peso;
+      FJabaIds[i] := RJ.Items[i].Id;           // se conserva el id de cada jaba
+    end;
     FJabasListas := True;
     PintarJabas;
   end;
@@ -435,6 +442,8 @@ begin
   OcultarError;
   SetLength(FJabas, Length(FJabas) + 1);
   FJabas[High(FJabas)] := V;
+  SetLength(FJabaIds, Length(FJabas));
+  FJabaIds[High(FJabas)] := 0;                 // jaba nueva: usará un número reservado al guardar
   TJSHTMLInputElement(Inp).value := '';
   PintarJabas;
   PonerNum(edtAddStock.ElementHandle, SumaPesos(FJabas));   // el stock = total de jabas
@@ -445,9 +454,14 @@ var
   k: Integer;
 begin
   if (I < 0) or (I > High(FJabas)) then Exit;
+  SetLength(FJabaIds, Length(FJabas));
   for k := I to High(FJabas) - 1 do
+  begin
     FJabas[k] := FJabas[k + 1];
+    FJabaIds[k] := FJabaIds[k + 1];
+  end;
   SetLength(FJabas, Length(FJabas) - 1);
+  SetLength(FJabaIds, Length(FJabas));
   PintarJabas;
   PonerNum(edtAddStock.ElementHandle, SumaPesos(FJabas));   // el stock = total de jabas
 end;
@@ -598,10 +612,12 @@ begin
   P.Insumo := Num(edtAddInsumo.ElementHandle);
   P.Precio := Num(edtAddPrecio.ElementHandle);
   P.Stock := Num(edtAddStock.ElementHandle);
+  P.StockDelta := P.Stock - FStockOriginal;    // al editar solo se manda la diferencia
   P.Visible := FVisible;
   P.FotoUrl := '';
   P.QuitarFoto := FQuitarFoto;
   P.Jabas := FJabas;
+  P.JabaIds := FJabaIds;
   P.TocarJabas := FJabasListas;
 
   if P.SeccionId = 0 then
@@ -638,10 +654,11 @@ begin
   FGuardando := True;
   Ocupado(True);
 
-  // 1) la foto nueva se sube primero (si ya se subió en un intento anterior, no se repite)
+  // 1) la foto nueva: con internet se sube; sin conexión se guarda en el equipo y se sube sola
+  //    (si ya se preparó en un intento anterior, no se repite)
   if (FFotoBlob <> nil) and (FFotoNueva = '') then
   begin
-    RF := await(TResultadoFoto, TInventarioService.SubirFoto(FFotoBlob));
+    RF := await(TResultadoFoto, TInventarioService.PrepararFoto(FFotoBlob));
     if not RF.Ok then
     begin
       Ocupado(False);
@@ -663,11 +680,11 @@ begin
 
   if R.Ok then
   begin
-    // la foto vieja ya no sirve si se cambió o se quitó
-    if (FFotoUrl <> '') and ((P.FotoUrl <> '') or FQuitarFoto) then
+    // la foto vieja ya no sirve si se cambió o se quitó (si quedó pendiente se deja)
+    if (FFotoUrl <> '') and ((P.FotoUrl <> '') or FQuitarFoto) and (not R.Pendiente) then
       TInventarioService.BorrarFoto(FFotoUrl);
     if R.Error <> '' then
-      TShell.Aviso := R.Error                    // producto guardado pero fallaron las jabas
+      TShell.Aviso := R.Error
     else if FEditId > 0 then
       TShell.Aviso := 'Producto actualizado'
     else

@@ -375,7 +375,7 @@ var
   Items: TJSArray;
   R: TApiResponse;
   i, Pend, Conf: Integer;
-  Parar, Hizo, Cambio: Boolean;
+  Parar, Hizo, Cambio, EsFoto: Boolean;
 begin
   if FEnCurso then Exit;
   FEnCurso := True;
@@ -401,11 +401,33 @@ begin
         // lo hecho por otro usuario espera a que ese usuario entre (si no, quedaría a nombre de otro)
         if (string(It['usuario']) <> '') and (string(It['usuario']) <> TSession.UserId) then Continue;
 
-        R := await(TApiResponse, THttp.Send(string(It['metodo']), string(It['ruta']),
-          string(It['cuerpo']), TSession.Token));
+        EsFoto := string(It['tipo']) = 'foto';
+        if EsFoto then
+        begin
+          // foto guardada en este equipo: se sube al almacenamiento
+          Tmp := await(TJSObject, TOffline.FotoLeer(string(It['ruta'])));
+          if isNull(Tmp['v']) then
+          begin
+            // la foto ya no está en este equipo: no hay nada que subir
+            Tmp := await(TJSObject, TOffline.Quitar(Integer(It['seq'])));
+            Hizo := True;
+            Cambio := True;
+            Continue;
+          end;
+          R := await(TApiResponse, THttp.SubirFoto(string(It['ruta']), TJSObject(Tmp['v']),
+            TSession.Token));
+          // si ya estaba subida de un intento anterior, cuenta como hecha
+          if (not R.Ok) and ((R.Status = 409) or (Pos('Duplicate', R.Body) > 0)) then
+            R.Ok := True;
+        end
+        else
+          R := await(TApiResponse, THttp.Send(string(It['metodo']), string(It['ruta']),
+            string(It['cuerpo']), TSession.Token));
 
         if R.Ok then
         begin
+          if EsFoto then
+            Tmp := await(TJSObject, TOffline.FotoQuitar(string(It['ruta'])));
           Tmp := await(TJSObject, TOffline.Quitar(Integer(It['seq'])));
           Inc(FHechas);
           Hizo := True;
