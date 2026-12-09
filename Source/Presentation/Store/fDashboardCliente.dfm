@@ -3,9 +3,9 @@ object Form15: TForm15
   Height = 480
   OnCreate = WebFormCreate
   object ccTitulo: TWebLabel
-    Left = 104
+    Left = 202
     Top = 60
-    Width = 88
+    Width = 87
     Height = 15
     ElementID = 'ccTitulo'
     ElementFont = efCSS
@@ -27,12 +27,12 @@ object Form15: TForm15
     ElementFont = efCSS
     Role = ''
   end
-  object ccGrid: TWebHTMLDiv
+  object ccCtWa: TWebHTMLSpan
     Left = 101
     Top = 0
     Width = 96
     Height = 25
-    ElementID = 'ccGrid'
+    ElementID = 'ccCtWa'
     HeightStyle = ssAuto
     WidthStyle = ssAuto
     ChildOrder = 1
@@ -40,12 +40,12 @@ object Form15: TForm15
     ElementFont = efCSS
     Role = ''
   end
-  object ccInfoCuerpo: TWebHTMLDiv
+  object ccGrid: TWebHTMLDiv
     Left = 202
     Top = 0
     Width = 96
     Height = 25
-    ElementID = 'ccInfoCuerpo'
+    ElementID = 'ccGrid'
     HeightStyle = ssAuto
     WidthStyle = ssAuto
     ChildOrder = 2
@@ -184,25 +184,25 @@ object Form15: TForm15
     ElementFont = efCSS
     Role = ''
   end
-  object ccCats: TWebHTMLDiv
-    Left = 202
+  object ccCtDir: TWebHTMLSpan
+    Left = 101
     Top = 60
     Width = 96
     Height = 25
-    ElementID = 'ccCats'
+    ElementID = 'ccCtDir'
     HeightStyle = ssAuto
     WidthStyle = ssAuto
-    ChildOrder = 14
+    ChildOrder = 13
     ElementPosition = epIgnore
     ElementFont = efCSS
     Role = ''
   end
-  object ccVisor: TWebHTMLDiv
+  object ccCats: TWebHTMLDiv
     Left = 303
     Top = 60
     Width = 96
     Height = 25
-    ElementID = 'ccVisor'
+    ElementID = 'ccCats'
     HeightStyle = ssAuto
     WidthStyle = ssAuto
     ChildOrder = 15
@@ -210,12 +210,12 @@ object Form15: TForm15
     ElementFont = efCSS
     Role = ''
   end
-  object ccToast: TWebHTMLDiv
+  object ccVisor: TWebHTMLDiv
     Left = 404
     Top = 60
     Width = 96
     Height = 25
-    ElementID = 'ccToast'
+    ElementID = 'ccVisor'
     HeightStyle = ssAuto
     WidthStyle = ssAuto
     ChildOrder = 16
@@ -223,25 +223,27 @@ object Form15: TForm15
     ElementFont = efCSS
     Role = ''
   end
-  object ccFondo: TWebHTMLDiv
+  object ccMsg: TWebMemo
     Left = 505
     Top = 60
     Width = 96
     Height = 25
-    ElementID = 'ccFondo'
-    HeightStyle = ssAuto
-    WidthStyle = ssAuto
-    ChildOrder = 17
-    ElementPosition = epIgnore
+    ElementID = 'ccMsg'
     ElementFont = efCSS
-    Role = ''
+    ElementPosition = epIgnore
+    HeightStyle = ssAuto
+    HeightPercent = 100.000000000000000000
+    SelLength = 0
+    SelStart = 0
+    WidthStyle = ssAuto
+    WidthPercent = 100.000000000000000000
   end
-  object ccVisorDetalle: TWebHTMLSpan
+  object ccToast: TWebHTMLDiv
     Left = 0
     Top = 90
     Width = 96
     Height = 25
-    ElementID = 'ccVisorDetalle'
+    ElementID = 'ccToast'
     HeightStyle = ssAuto
     WidthStyle = ssAuto
     ChildOrder = 18
@@ -249,12 +251,12 @@ object Form15: TForm15
     ElementFont = efCSS
     Role = ''
   end
-  object ccCdHint: TWebHTMLDiv
+  object ccFondo: TWebHTMLDiv
     Left = 101
     Top = 90
     Width = 96
     Height = 25
-    ElementID = 'ccCdHint'
+    ElementID = 'ccFondo'
     HeightStyle = ssAuto
     WidthStyle = ssAuto
     ChildOrder = 19
@@ -262,12 +264,12 @@ object Form15: TForm15
     ElementFont = efCSS
     Role = ''
   end
-  object ccMenuDeseos: TWebHTMLSpan
+  object ccVisorDetalle: TWebHTMLSpan
     Left = 202
     Top = 90
     Width = 96
     Height = 25
-    ElementID = 'ccMenuDeseos'
+    ElementID = 'ccVisorDetalle'
     HeightStyle = ssAuto
     WidthStyle = ssAuto
     ChildOrder = 20
@@ -275,12 +277,12 @@ object Form15: TForm15
     ElementFont = efCSS
     Role = ''
   end
-  object ccDots: TWebHTMLDiv
+  object ccCdHint: TWebHTMLDiv
     Left = 303
     Top = 90
     Width = 96
     Height = 25
-    ElementID = 'ccDots'
+    ElementID = 'ccCdHint'
     HeightStyle = ssAuto
     WidthStyle = ssAuto
     ChildOrder = 21
@@ -288,15 +290,54 @@ object Form15: TForm15
     ElementFont = efCSS
     Role = ''
   end
-  object ccCnt: TWebHTMLSpan
+  object ccMenuDeseos: TWebHTMLSpan
     Left = 404
     Top = 90
+    Width = 96
+    Height = 25
+    ElementID = 'ccMenuDeseos'
+    HeightStyle = ssAuto
+    WidthStyle = ssAuto
+    ChildOrder = 22
+    ElementPosition = epIgnore
+    ElementFont = efCSS
+    Role = ''
+  end
+  object ccCtHor: TWebHTMLSpan
+    Left = 505
+    Top = 90
+    Width = 96
+    Height = 25
+    ElementID = 'ccCtHor'
+    HeightStyle = ssAuto
+    WidthStyle = ssAuto
+    ChildOrder = 23
+    ElementPosition = epIgnore
+    ElementFont = efCSS
+    Role = ''
+  end
+  object ccDots: TWebHTMLDiv
+    Left = 0
+    Top = 120
+    Width = 96
+    Height = 25
+    ElementID = 'ccDots'
+    HeightStyle = ssAuto
+    WidthStyle = ssAuto
+    ChildOrder = 24
+    ElementPosition = epIgnore
+    ElementFont = efCSS
+    Role = ''
+  end
+  object ccCnt: TWebHTMLSpan
+    Left = 101
+    Top = 120
     Width = 96
     Height = 25
     ElementID = 'ccCnt'
     HeightStyle = ssAuto
     WidthStyle = ssAuto
-    ChildOrder = 22
+    ChildOrder = 25
     ElementPosition = epIgnore
     ElementFont = efCSS
     Role = ''

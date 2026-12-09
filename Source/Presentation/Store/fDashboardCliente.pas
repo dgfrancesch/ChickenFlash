@@ -9,13 +9,13 @@ interface
 uses
   System.SysUtils, System.Classes, JS, Web, WEBLib.Graphics, WEBLib.Controls,
   WEBLib.Forms, WEBLib.Dialogs, WEBLib.WebCtrls, uInventarioService, uTiendaService,
-  Vcl.Controls, Vcl.StdCtrls, WEBLib.StdCtrls;
+  Vcl.StdCtrls, WEBLib.StdCtrls, Vcl.Controls;
 
 type
   TForm15 = class(TWebForm)
     ccMenuInicial: TWebHTMLDiv;
+    ccCtWa: TWebHTMLSpan;
     ccGrid: TWebHTMLDiv;
-    ccInfoCuerpo: TWebHTMLDiv;
     ccBuscar: TWebEdit;
     ccRail: TWebHTMLDiv;
     ccFiltros: TWebHTMLDiv;
@@ -26,14 +26,17 @@ type
     ccInfo: TWebHTMLDiv;
     ccCdPie: TWebHTMLDiv;
     ccRoot: TWebHTMLDiv;
+    ccCtDir: TWebHTMLSpan;
     ccTitulo: TWebLabel;
     ccCats: TWebHTMLDiv;
     ccVisor: TWebHTMLDiv;
+    ccMsg: TWebMemo;
     ccToast: TWebHTMLDiv;
     ccFondo: TWebHTMLDiv;
     ccVisorDetalle: TWebHTMLSpan;
     ccCdHint: TWebHTMLDiv;
     ccMenuDeseos: TWebHTMLSpan;
+    ccCtHor: TWebHTMLSpan;
     ccDots: TWebHTMLDiv;
     ccCnt: TWebHTMLSpan;                       // ElementID = ccRoot
     procedure WebFormCreate(Sender: TObject);
@@ -57,9 +60,14 @@ type
     procedure RestaurarCarrito;
     function Ajuste(const Clave, Defecto: string): string;
     function CrearTarjeta(i: Integer): TJSElement;
+    procedure PonerControl(Card: TJSElement; i: Integer);
+    procedure RefrescarTarjetas(Id: Integer);
+    procedure RefrescarDeseo(Id: Integer);
     procedure PintarTop;
     procedure PintarResumen;
     procedure Info(const Clave: string);
+    procedure CerrarModal(const Cual: string);
+    procedure EnviarWhatsApp;
     procedure PintarCarteles(RC: TResultadoCarteles);
     procedure PintarFiltros;
     procedure PintarProductos;
@@ -88,7 +96,7 @@ uses
 
 const
   // rutas que ya existen; las demás muestran "Próximamente" (agrega 'remesas' cuando exista)
-  RUTAS_ACTIVAS = ',tienda,';
+  RUTAS_ACTIVAS = ',tienda,beneficiarios,';
 
 { ---------- utilidades ---------- }
 
@@ -156,6 +164,73 @@ begin
       clearTimeout(window.CFTcToast);
       window.CFTcToast = setTimeout(function () { t.hidden = true; }, 1800);
     }
+  end;
+end;
+
+// Bloquea el scroll de la página mientras hay un modal o el menú abierto:
+// 1) pone overflow:hidden al documento y a cualquier contenedor con scroll que envuelva la pantalla,
+// 2) bloquea rueda, dedo y teclado fuera del modal/menú (dentro, solo se mueve si ese contenido desliza).
+procedure BloquearScroll(Bloquear: Boolean);
+begin
+  asm
+    var root = document.getElementById('ccRoot');
+    if (Bloquear && !window.CFLockOn) {
+      window.CFLockOn = true;
+      window.CFLockEls = [];
+      var el = root;
+      while (el && el.nodeType === 1) {
+        var oy = getComputedStyle(el).overflowY;
+        if (el === document.documentElement || el === document.body || oy === 'auto' || oy === 'scroll') {
+          window.CFLockEls.push({ e: el, p: el.style.overflow });
+          el.style.setProperty('overflow', 'hidden', 'important');
+        }
+        el = el.parentElement;
+      }
+      document.documentElement.classList.add('tc-lock');
+      document.body.classList.add('tc-lock');
+      window.CFLockFn = function (ev) {
+        var box = ev.target && ev.target.closest ? ev.target.closest('.tc-modal, .tc-drawer') : null;
+        var ok = false;
+        if (box) {
+          var n = ev.target;
+          while (n && n.nodeType === 1) {
+            var o = getComputedStyle(n).overflowY;
+            if ((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight + 1) { ok = true; break; }
+            if (n === box) { break; }
+            n = n.parentElement;
+          }
+        }
+        if (!ok) { ev.preventDefault(); }
+      };
+      window.CFLockKey = function (ev) {
+        var t = ev.target;
+        var teclas = [' ', 'PageDown', 'PageUp', 'Home', 'End', 'ArrowUp', 'ArrowDown'];
+        if (teclas.indexOf(ev.key) >= 0 && !(t && t.closest && t.closest('textarea, input'))) { ev.preventDefault(); }
+      };
+      document.addEventListener('wheel', window.CFLockFn, { passive: false });
+      document.addEventListener('touchmove', window.CFLockFn, { passive: false });
+      document.addEventListener('keydown', window.CFLockKey);
+    }
+    else if (!Bloquear && window.CFLockOn) {
+      window.CFLockOn = false;
+      (window.CFLockEls || []).forEach(function (o) {
+        o.e.style.removeProperty('overflow');
+        if (o.p) { o.e.style.overflow = o.p; }
+      });
+      window.CFLockEls = [];
+      document.documentElement.classList.remove('tc-lock');
+      document.body.classList.remove('tc-lock');
+      document.removeEventListener('wheel', window.CFLockFn, { passive: false });
+      document.removeEventListener('touchmove', window.CFLockFn, { passive: false });
+      document.removeEventListener('keydown', window.CFLockKey);
+    }
+  end;
+end;
+
+function SoloDigitos(const S: string): string;
+begin
+  asm
+    Result = String(S).replace(/\D/g, '');
   end;
 end;
 
@@ -342,13 +417,12 @@ begin
   else if Ac = 'deseos' then begin F.Menu(False); F.FiltrarSeccion(-1); end
   else if Ac = 'pronto' then begin F.Menu(False); Aviso('Próximamente'); end
   else if Ac = 'info' then F.Info(string(El.getAttribute('data-info')))
-  else if Ac = 'cerrarinfo' then Por('ccInfo').setAttribute('hidden', '')
-  else if (Ac = 'fondoinfo') and (El = TJSElement(Event.target)) then
-    Por('ccInfo').setAttribute('hidden', '')
+  else if Ac = 'cerrarinfo' then F.CerrarModal('info')
+  else if (Ac = 'fondoinfo') and (El = TJSElement(Event.target)) then F.CerrarModal('info')
+  else if Ac = 'enviarwa' then F.EnviarWhatsApp
   else if Ac = 'salir' then TShell.CerrarSesion
-  else if Ac = 'cerrarvisor' then Por('ccVisor').setAttribute('hidden', '')
-  else if (Ac = 'fondovisor') and (El = TJSElement(Event.target)) then
-    Por('ccVisor').setAttribute('hidden', '');
+  else if Ac = 'cerrarvisor' then F.CerrarModal('visor')
+  else if (Ac = 'fondovisor') and (El = TJSElement(Event.target)) then F.CerrarModal('visor');
 end;
 
 function AlEscribirTienda(Event: TJSEvent): Boolean;
@@ -547,7 +621,9 @@ begin
     FQ[i] := 0;
     Aviso('Producto quitado');
   end;
-  Repintar;
+  RefrescarTarjetas(Id);
+  PintarCarrito;
+  GuardarCarrito;
 end;
 
 procedure TForm15.Vaciar;
@@ -556,21 +632,38 @@ var
 begin
   for i := 0 to High(FQ) do
     FQ[i] := 0;
-  Repintar;
+  RefrescarTarjetas(0);
+  PintarCarrito;
+  GuardarCarrito;
   Aviso('Carrito vaciado');
 end;
 
 procedure TForm15.Pagar;
 var
   i: Integer;
-  N: Integer;
+  Items: TJSArray;
+  It, Obj: TJSObject;
 begin
-  N := 0;
+  Items := TJSArray.new;
   for i := 0 to High(FQ) do
-    if FQ[i] > 0 then Inc(N);
-  if N = 0 then Exit;
-  // el carrito ya está guardado en 'cf:tienda_cart'; falta la pantalla de beneficiario y pago
-  Aviso('Próximamente: elegir beneficiario y pagar');
+    if FQ[i] > 0 then
+    begin
+      It := TJSObject.new;
+      It['id'] := FProductos[i].Id;
+      It['nombre'] := FProductos[i].Nombre;
+      It['unidad'] := UnidadDe(FProductos[i]);   // 'lb' | 'paq' | 'u'
+      It['cantidad'] := FQ[i];
+      It['precio'] := FProductos[i].Precio;
+      Items.push(It);
+    end;
+  if Items.length = 0 then Exit;
+
+  Obj := TJSObject.new;
+  Obj['items'] := Items;
+  window.sessionStorage.setItem('carrito', TJSJSON.stringify(Obj));
+  GuardarCarrito;
+  Por('ccCartDrop').setAttribute('hidden', '');
+  TNavegacion.IrARuta('finalizar');
 end;
 
 { ---------- deseos, visor, menú ---------- }
@@ -581,7 +674,13 @@ begin
     Aviso('Guardado en lista de deseos')
   else
     Aviso('Quitado de deseos');
-  Repintar;
+  if FSeccionId = -1 then
+    Repintar                       // en la lista de deseos la tarjeta debe salir
+  else
+  begin
+    RefrescarDeseo(Id);
+    PintarCarrito;
+  end;
 end;
 
 procedure TForm15.Zoom(Id: Integer);
@@ -601,6 +700,7 @@ begin
   Por('ccVisorDetalle').textContent := DetalleDe(P) + ' - ' + UnidadDe(P);
   Por('ccVisorPrecio').textContent := Miles(P.Precio) + ' CUP';
   Por('ccVisor').removeAttribute('hidden');
+  BloquearScroll(True);
 end;
 
 procedure TForm15.Menu(Abrir: Boolean);
@@ -610,11 +710,13 @@ begin
     Por('ccCartDrop').setAttribute('hidden', '');
     Por('ccFondo').removeAttribute('hidden');
     Por('ccMenu').removeAttribute('hidden');
+    BloquearScroll(True);
   end
   else
   begin
     Por('ccFondo').setAttribute('hidden', '');
     Por('ccMenu').setAttribute('hidden', '');
+    BloquearScroll(False);
   end;
 end;
 
@@ -767,16 +869,60 @@ begin
     PonerTexto(Card, '.tc-precio', Precio);
     PonerClase(Card.querySelector('.tc-wish-btn'), 'tc-liked', EsDeseo(P.Id));
 
-    Ctl := Card.querySelector('.tc-ctl');
-    if FQ[i] > 0 then
-    begin
-      Molde := Clonar('tplCantidadT');
-      PonerTexto(Molde, '.tc-q', Numero(FQ[i], 2));
-      Ctl.appendChild(Molde);
-    end
-    else
-      Ctl.appendChild(Clonar('tplAgregarT'));
+  PonerControl(Card, i);
   Result := Card;
+end;
+
+// Pone en la tarjeta "Agregar" o el selector de cantidad, según lo que haya en el carrito
+procedure TForm15.PonerControl(Card: TJSElement; i: Integer);
+var
+  Ctl, Molde: TJSElement;
+begin
+  Ctl := Card.querySelector('.tc-ctl');
+  if Ctl = nil then Exit;
+  Ctl.innerHTML := '';
+  if FQ[i] > 0 then
+  begin
+    Molde := Clonar('tplCantidadT');
+    PonerTexto(Molde, '.tc-q', Numero(FQ[i], 2));
+    Ctl.appendChild(Molde);
+  end
+  else
+    Ctl.appendChild(Clonar('tplAgregarT'));
+end;
+
+// Cambia SOLO el selector de cantidad de las tarjetas ya pintadas (Id = 0: todas).
+// Las tarjetas y sus fotos no se vuelven a crear, así no hay parpadeo.
+procedure TForm15.RefrescarTarjetas(Id: Integer);
+var
+  Lista: TJSNodeList;
+  k, i: Integer;
+  Card: TJSElement;
+begin
+  Lista := ccRoot.ElementHandle.querySelectorAll('.tc-prod[data-id]');
+  for k := 0 to Lista.length - 1 do
+  begin
+    Card := TJSElement(Lista.item(k));
+    i := IndiceDe(StrToIntDef(string(Card.getAttribute('data-id')), 0));
+    if i < 0 then Continue;
+    if (Id <> 0) and (FProductos[i].Id <> Id) then Continue;
+    PonerControl(Card, i);
+  end;
+end;
+
+// Cambia solo el corazón de las tarjetas de ese producto
+procedure TForm15.RefrescarDeseo(Id: Integer);
+var
+  Lista: TJSNodeList;
+  k: Integer;
+  Card: TJSElement;
+begin
+  Lista := ccRoot.ElementHandle.querySelectorAll('.tc-prod[data-id="' + IntToStr(Id) + '"]');
+  for k := 0 to Lista.length - 1 do
+  begin
+    Card := TJSElement(Lista.item(k));
+    PonerClase(Card.querySelector('.tc-wish-btn'), 'tc-liked', EsDeseo(Id));
+  end;
 end;
 
 procedure TForm15.PintarProductos;
@@ -926,35 +1072,40 @@ begin
   Por('ccTitulo').innerHTML := 'Explorar por categor&iacute;a';
 end;
 
-// FAQ, sobre nosotros y contacto (los textos de contacto vienen de tienda_ajustes)
+// Contacto: modal con los datos (están escritos en el HTML) y el cuadro "Contáctanos"
 procedure TForm15.Info(const Clave: string);
-var
-  Html: string;
 begin
   Menu(False);
-  if Clave = 'faq' then
-  begin
-    Por('ccInfoTitulo').textContent := 'Preguntas frecuentes';
-    Html :=
-      '<div class="tc-faq"><b>&iquest;Cu&aacute;ndo elijo env&iacute;o o recoger?</b><p>Al tocar el carrito arriba y finalizar compra, eliges env&iacute;o a domicilio o recogida en mercado.</p></div>' +
-      '<div class="tc-faq"><b>&iquest;C&oacute;mo guardo favoritos?</b><p>Toca el coraz&oacute;n rojo en cualquier producto y encu&eacute;ntralos en Mi lista de deseos dentro del men&uacute;.</p></div>' +
-      '<div class="tc-faq"><b>&iquest;Qu&eacute; m&eacute;todos de pago aceptan?</b><p>Efectivo en CUP, transferencia y divisas al cambio del d&iacute;a.</p></div>';
-  end
-  else if Clave = 'about' then
-  begin
-    Por('ccInfoTitulo').textContent := 'Sobre nosotros';
-    Html := '<p class="tc-info-t">' + ATextoHtml(Ajuste('sobre_nosotros', 'Chicken Flash Mercadito')) + '</p>';
-  end
-  else
-  begin
-    Por('ccInfoTitulo').textContent := 'Contacto';
-    Html := '<div class="tc-info-l">' +
-      '<div><b>WhatsApp:</b> <span style="color:var(--gold)">' + ATextoHtml(Ajuste('contacto_whatsapp', '')) + '</span></div>' +
-      '<div><b>Direcci&oacute;n:</b> ' + ATextoHtml(Ajuste('contacto_direccion', '')) + '</div>' +
-      '<div><b>Horario:</b> ' + ATextoHtml(Ajuste('contacto_horario', '')) + '</div></div>';
-  end;
-  Por('ccInfoCuerpo').innerHTML := Html;
   Por('ccInfo').removeAttribute('hidden');
+  BloquearScroll(True);
+end;
+
+procedure TForm15.CerrarModal(const Cual: string);
+begin
+  if Cual = 'visor' then
+    Por('ccVisor').setAttribute('hidden', '')
+  else
+    Por('ccInfo').setAttribute('hidden', '');
+  BloquearScroll(False);
+end;
+
+// Abre WhatsApp con el mensaje ya escrito, hacia el número de contacto
+procedure TForm15.EnviarWhatsApp;
+var
+  Msg, Tel: string;
+begin
+  asm
+    Msg = String(document.getElementById('ccMsg').value || '').trim();
+  end;
+  if Msg = '' then
+  begin
+    Aviso('Escribe tu mensaje primero');
+    Exit;
+  end;
+  Tel := SoloDigitos(string(Por('ccCtWa').getAttribute('data-tel')));   // número en el HTML (data-tel)
+  asm
+    window.open('https://wa.me/' + Tel + '?text=' + encodeURIComponent(Msg), '_blank', 'noopener');
+  end;
 end;
 
 procedure TForm15.Repintar;

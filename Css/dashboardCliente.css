@@ -313,3 +313,27 @@ body.tc-body,html:has(body.tc-body){background:#0b1426}
 /* precio un poco más grande */
 .tc-precio{font-size:18px;font-weight:800}
 @media (min-width:760px){.tc-precio{font-size:20px}}
+
+/* visor de foto: la foto se ve completa, sin recortar */
+.tc-modal-photo{height:auto;min-height:180px;max-height:72vh;padding:0}
+.tc-modal-photo img{width:100%;height:auto;max-height:72vh;object-fit:contain;display:block}
+@media (min-width:760px){.tc-modal-photo{height:auto}}
+
+/* bloqueo de scroll mientras hay un modal o el menú abierto */
+html.tc-lock,body.tc-lock{overflow:hidden!important}
+html:has(body.tc-body){scrollbar-gutter:stable}
+.tc-modal-wrap{overflow-y:auto;overscroll-behavior:contain}
+.tc-modal{max-height:calc(100dvh - 32px);overflow-y:auto}
+/* contacto */
+.tc-ct-sep{height:1px;background:var(--line);margin:2px 0}
+.tc-ct-t{font-family:var(--fh,inherit);font-size:15px}
+.tc-msg{width:100%;min-height:96px;resize:vertical;background:var(--field);border:1px solid var(--line);border-radius:12px;
+  padding:10px 12px;color:var(--txt);font:inherit;font-size:14px;outline:0}
+.tc-msg:focus{border-color:var(--gold)}.tc-msg::placeholder{color:var(--mut)}
+.tc-wa{width:100%;height:44px;border-radius:999px;background:#25d366;color:#052e16;font-weight:800;font-size:14px;
+  display:flex;align-items:center;justify-content:center;gap:8px}
+
+/* botón de WhatsApp: verde con el logo de WhatsApp */
+.tc-wa{background:#149447;color:#fff;font-size:15px}
+.tc-wa:active{filter:brightness(1.12)}
+.tc-app svg.tc-wa-i{width:22px;height:22px;fill:currentColor;stroke:none}

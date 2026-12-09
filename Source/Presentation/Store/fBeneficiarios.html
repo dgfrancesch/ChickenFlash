@@ -1,0 +1,72 @@
+<html>
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-type" content="text/html; charset=utf-8" />
+<title>Chicken Flash - Beneficiarios</title>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="bn-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
+  <symbol id="bn-check" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></symbol>
+  <symbol id="bn-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></symbol>
+</svg>
+
+<div class="tc-app" id="bnRoot">
+<div class="tc-in tc-in--estrecho">
+
+  <header class="tc-top">
+<button class="tc-back-btn" id="bnAtras" type="button" data-ac="atras" aria-label="Volver"><svg class="tc-i"><use href="#bn-back"/></svg></button>
+    <div class="tc-top-title"><b>A&ntilde;adir beneficiario</b><small>Datos para entregas y pedidos</small></div>
+  </header>
+
+  <div class="tc-form-card">
+    <div class="tc-fg">
+      <label for="bnNombre">Nombre completo</label>
+      <input class="tc-inp" id="bnNombre" type="text" autocomplete="off" placeholder="Ej: Carlos P&eacute;rez G&oacute;mez">
+    </div>
+    <div class="tc-row2">
+      <div class="tc-fg">
+        <label for="bnParent">Parentesco <span>(opcional)</span></label>
+        <input class="tc-inp" id="bnParent" type="text" autocomplete="off" placeholder="Ej: Mam&aacute;, Hijo">
+      </div>
+      <div class="tc-fg">
+        <label for="bnTel">Tel&eacute;fono</label>
+        <input class="tc-inp" id="bnTel" type="tel" autocomplete="off" placeholder="+53 5 321 4400">
+      </div>
+    </div>
+    <div class="tc-row2">
+      <div class="tc-fg">
+        <label for="bnMun">Municipio</label>
+        <input class="tc-inp" id="bnMun" type="text" autocomplete="off" placeholder="Ej: Vedado, Playa">
+      </div>
+      <div class="tc-fg">
+        <label for="bnCi">Carnet ID <span>(opcional)</span></label>
+        <input class="tc-inp" id="bnCi" type="text" inputmode="numeric" maxlength="11" autocomplete="off" placeholder="11 d&iacute;gitos">
+      </div>
+    </div>
+    <div class="tc-fg">
+      <label for="bnDir">Direcci&oacute;n completa</label>
+      <input class="tc-inp" id="bnDir" type="text" autocomplete="off" placeholder="Calle, n&uacute;mero, entre calles">
+    </div>
+    <button class="tc-btn-save" id="bnGuardar" type="button" data-ac="guardar"><svg class="tc-i"><use href="#bn-check"/></svg>Guardar beneficiario</button>
+  </div>
+
+  <section class="tc-saved-list">
+    <div class="tc-saved-head">Beneficiarios guardados</div>
+    <div class="tc-saved-body" id="bnLista"></div>
+  </section>
+
+  <div class="tc-pie" id="bnPie"></div>
+  <div class="tc-toast" id="bnToast" hidden></div>
+
+  <template id="tplBenT">
+    <div class="tc-saved-item">
+      <div class="tc-saved-txt"><b class="tc-b-n"></b><small class="tc-b-s"></small></div>
+      <button class="tc-saved-del" type="button" data-ac="eliminar" data-id="" aria-label="Eliminar beneficiario"><svg class="tc-i"><use href="#bn-trash"/></svg></button>
+    </div>
+  </template>
+
+</div>
+</div>
+</body>
+</html>

@@ -42,7 +42,11 @@ uses
   uClientesService in 'Source\Domain\Services\uClientesService.pas',
   fRegistro in 'Source\Presentation\Store\fRegistro.pas' {Form14: TWebForm} {*.html},
   fDashboardCliente in 'Source\Presentation\Store\fDashboardCliente.pas' {Form15: TWebForm} {*.html},
-  uTiendaService in 'Source\Domain\Services\uTiendaService.pas';
+  uTiendaService in 'Source\Domain\Services\uTiendaService.pas',
+  uBeneficiariosService in 'Source\Domain\Services\uBeneficiariosService.pas',
+  fBeneficiarios in 'Source\Presentation\Store\fBeneficiarios.pas' {Form16: TWebForm} {*.html},
+  uPedidosService in 'Source\Domain\Services\uPedidosService.pas',
+  fFinalizarCompra in 'Source\Presentation\Store\fFinalizarCompra.pas' {Form17: TWebForm} {*.html};
 
 {$R *.res}
 
@@ -57,6 +61,8 @@ begin
       TNavegacion.IniciarTienda;
       TNavegacion.IrARuta('tienda', True);
       Application.CreateForm(TForm15, Form15);
+  Application.CreateForm(TForm16, Form16);
+  Application.CreateForm(TForm17, Form17);
   end
     else
     begin

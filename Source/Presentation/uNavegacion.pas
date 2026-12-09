@@ -19,6 +19,7 @@ type
     class procedure PonerRol(const ARol: string);   // se llama al iniciar sesión
     class function EsCliente: Boolean;              // True = la sesión es de un cliente
     class procedure IniciarTienda;                  // escucha #/ruta sin la barra del admin
+    class procedure IrACliente(AClase: TWebFormClass);   // abre una pantalla del cliente sin la barra del admin
     class procedure IrATienda;                      // abre fDashboardCliente (TForm15)
   end;
 
@@ -26,7 +27,7 @@ implementation
 
 uses
   uShell, uAjustes, fDashboard, fInventory, fAddProduct, fSecciones, fCobrar,
-  fTasas, fAjustes, fHistorial, fConteo, fDeudas,fReportes,fCaja, fDashboardCliente;
+  fTasas, fAjustes, fHistorial, fConteo, fDeudas,fReportes,fCaja, fDashboardCliente, fBeneficiarios,fFinalizarCompra;
 
 function ClasePorRuta(const ARuta: string): TWebFormClass;
 begin
@@ -68,8 +69,11 @@ begin
   if TNavegacion.EsCliente then
   begin
     if TNavegacion.RutaActual = 'tienda' then
-      TNavegacion.IrATienda;
-    // aquí se agregarán las demás pantallas del cliente (remesas, órdenes...)
+      TNavegacion.IrACliente(TForm15)
+    else if TNavegacion.RutaActual = 'beneficiarios' then
+      TNavegacion.IrACliente(TForm16)
+    else if TNavegacion.RutaActual = 'finalizar' then
+      TNavegacion.IrACliente(TForm17);
     Exit;
   end;
 
@@ -170,7 +174,7 @@ begin
   end;
 end;
 
-class procedure TNavegacion.IrATienda;
+class procedure TNavegacion.IrACliente(AClase: TWebFormClass);
 var
   Anterior: TWebForm;
 
@@ -181,10 +185,15 @@ var
   end;
 
 begin
-  if (TShell.Actual <> nil) and (TShell.Actual.ClassType = TForm15) then
+  if (TShell.Actual <> nil) and (TShell.Actual.ClassType = AClase) then
     Exit;
   Anterior := TShell.Actual;
-  TShell.Actual := TForm15.CreateNew(@AlCrear);
+  TShell.Actual := AClase.CreateNew(@AlCrear);
+end;
+
+class procedure TNavegacion.IrATienda;
+begin
+  IrACliente(TForm15);
 end;
 
 end.

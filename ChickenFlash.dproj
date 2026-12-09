@@ -206,6 +206,18 @@
             <DesignClass>TWebForm</DesignClass>
         </DCCReference>
         <DCCReference Include="Source\Domain\Services\uTiendaService.pas"/>
+        <DCCReference Include="Source\Domain\Services\uBeneficiariosService.pas"/>
+        <DCCReference Include="Source\Presentation\Store\fBeneficiarios.pas">
+            <Form>Form16</Form>
+            <FormType>dfm</FormType>
+            <DesignClass>TWebForm</DesignClass>
+        </DCCReference>
+        <DCCReference Include="Source\Domain\Services\uPedidosService.pas"/>
+        <DCCReference Include="Source\Presentation\Store\fFinalizarCompra.pas">
+            <Form>Form17</Form>
+            <FormType>dfm</FormType>
+            <DesignClass>TWebForm</DesignClass>
+        </DCCReference>
         <None Include="index.html"/>
         <None Include="Manifest.json"/>
         <None Include="serviceworker.js"/>
@@ -315,6 +327,8 @@
             <ResourceType>RCDATA</ResourceType>
             <ResourceId>JpgImage_5</ResourceId>
         </RcItem>
+        <None Include="Css\beneficiarios.css"/>
+        <None Include="Css\finalizarcompra.css"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>
@@ -559,6 +573,12 @@
                         <Overwrite>true</Overwrite>
                     </Platform>
                 </DeployFile>
+                <DeployFile LocalName="Css\beneficiarios.css" Configuration="Release" Class="ProjectFile">
+                    <Platform Name="Win32">
+                        <RemoteDir>.\</RemoteDir>
+                        <Overwrite>true</Overwrite>
+                    </Platform>
+                </DeployFile>
                 <DeployFile LocalName="Css\caja.css" Configuration="Release" Class="ProjectFile">
                     <Platform Name="Win32">
                         <RemoteDir>.\</RemoteDir>
@@ -590,6 +610,12 @@
                     </Platform>
                 </DeployFile>
                 <DeployFile LocalName="Css\deudas.css" Configuration="Release" Class="ProjectFile">
+                    <Platform Name="Win32">
+                        <RemoteDir>.\</RemoteDir>
+                        <Overwrite>true</Overwrite>
+                    </Platform>
+                </DeployFile>
+                <DeployFile LocalName="Css\finalizarcompra.css" Configuration="Release" Class="ProjectFile">
                     <Platform Name="Win32">
                         <RemoteDir>.\</RemoteDir>
                         <Overwrite>true</Overwrite>
