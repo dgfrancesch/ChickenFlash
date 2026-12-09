@@ -1,0 +1,132 @@
+﻿/* ===== Mis órdenes (fMisOrdenes) · INICIO · pegar al final de tienda.css ===== */
+/* Fondo oscuro en toda la ventana mientras se ve Mis órdenes,
+   incluido el contenedor que TMS crea alrededor del formulario */
+html:has(.mo-app),
+body:has(.mo-app),
+body:has(.mo-app) *:has(.mo-app){
+  background:#0b1426 !important;
+}
+.mo-app{
+  --bg:#0b1426;--card:#1b2840;--card2:#16223a;--line:#33425e;
+  --txt:#f1f5fb;--mut:#93a0b6;--gold:#eab308;--red:#f87171;
+  --ok:#4ade80;--warn:#fb923c;--teal:#2dd4bf;
+  background:var(--bg);max-width:480px;margin:0 auto;padding:12px 16px 72px;min-height:100vh;
+  display:flex;flex-direction:column;gap:14px;color:var(--txt);
+  font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+.mo-app [hidden]{display:none!important}
+.mo-app button{font:inherit;color:var(--txt);border:0;padding:0;cursor:pointer;background:none}
+.mo-app button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.mo-i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+.mo-top{
+  position:sticky;top:0;z-index:12;background:var(--bg);padding:4px 0 10px;
+  display:flex;align-items:center;gap:10px;border-bottom:1px solid rgba(51,66,94,.5);
+}
+.mo-app .mo-back{
+  width:38px;height:38px;border-radius:12px;background:var(--card);border:1px solid var(--line);
+  display:grid;place-items:center;flex:none;
+}
+.mo-title{flex:1;min-width:0}
+.mo-title b{display:block;font-size:15px;line-height:1.15}
+.mo-title small{color:var(--mut);font-size:11px}
+.mo-pill{
+  padding:4px 10px;border-radius:999px;background:var(--card);border:1px solid var(--line);
+  color:var(--gold);font-size:11px;font-weight:800;font-variant-numeric:tabular-nums;flex:none;
+}
+
+.mo-cache{
+  padding:8px 12px;border-radius:12px;font-size:12px;font-weight:700;
+  background:rgba(251,146,60,.14);color:var(--warn);border:1px solid rgba(251,146,60,.35);
+}
+
+.mo-chips{display:flex;gap:8px}
+.mo-app .mo-chips button{
+  padding:7px 14px;border-radius:999px;background:var(--card);border:1px solid var(--line);
+  color:#cbd5e1;font-size:12px;font-weight:600;
+}
+.mo-app .mo-chips button.on{background:var(--gold);border-color:var(--gold);color:#1a1300;font-weight:800}
+
+.mo-list{display:flex;flex-direction:column;gap:10px}
+.mo-card{
+  background:var(--card);border:1px solid var(--line);border-radius:18px;
+  padding:12px 14px;display:flex;flex-direction:column;gap:8px;
+}
+.mo-card-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mo-id{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:800}
+.mo-tipo{
+  padding:2px 8px;border-radius:999px;font-size:10px;font-weight:800;
+  background:rgba(234,179,8,.16);color:var(--gold);
+}
+.mo-tipo.rem{background:rgba(45,212,191,.16);color:var(--teal)}
+.mo-st{padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;text-align:right}
+.mo-st.ok{background:rgba(74,222,128,.16);color:var(--ok)}
+.mo-st.warn{background:rgba(251,146,60,.16);color:var(--warn)}
+.mo-st.bad{background:rgba(248,113,113,.16);color:var(--red)}
+
+.mo-meta{font-size:12px;color:var(--mut);line-height:1.4}
+.mo-meta b{color:var(--txt)}
+.mo-foot{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding-top:8px;border-top:1px solid rgba(51,66,94,.6);
+}
+.mo-tot{font-size:15px;font-weight:800;color:var(--gold);font-variant-numeric:tabular-nums}
+.mo-app .mo-det-btn{
+  padding:6px 12px;border-radius:999px;background:var(--card2);border:1px solid var(--line);
+  font-size:12px;font-weight:700;
+}
+.mo-empty{text-align:center;color:var(--mut);padding:28px 12px;font-size:13px}
+
+/* Detalle */
+.mo-modal-wrap{
+  position:fixed;inset:0;background:rgba(5,10,20,.78);z-index:40;
+  display:grid;place-items:center;padding:16px;
+}
+.mo-modal{
+  width:100%;max-width:360px;max-height:88vh;overflow-y:auto;
+  background:var(--card);border:1px solid var(--line);
+  border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:10px;
+}
+.mo-modal-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mo-modal-head b{font-size:15px}
+.mo-app .mo-x{color:var(--mut);font-size:18px;font-weight:700}
+.mo-det-box{
+  background:var(--card2);border:1px solid var(--line);border-radius:12px;
+  padding:10px 12px;font-size:12px;color:#cbd5e1;line-height:1.5;
+}
+.mo-items{display:flex;flex-direction:column;gap:6px}
+.mo-it{
+  display:flex;justify-content:space-between;gap:10px;font-size:12px;color:#cbd5e1;
+  padding-bottom:6px;border-bottom:1px solid rgba(51,66,94,.6);
+}
+.mo-it b{color:var(--txt);white-space:nowrap;font-variant-numeric:tabular-nums}
+.mo-det-tot{
+  display:flex;justify-content:space-between;align-items:center;
+  font-size:14px;color:var(--gold);font-weight:800;font-variant-numeric:tabular-nums;
+}
+.mo-app .mo-cancel{
+  height:40px;border-radius:999px;border:1px solid rgba(248,113,113,.45);
+  color:var(--red);font-size:13px;font-weight:800;
+}
+.mo-app .mo-cancel.confirmar{background:var(--red);border-color:var(--red);color:#1f0606}
+.mo-app .mo-cancel[disabled]{opacity:.6;cursor:default}
+.mo-app .mo-btn-gold{
+  height:40px;border-radius:999px;background:var(--gold);color:#1a1300;
+  font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center;
+}
+
+.mo-toast{
+  position:fixed;left:50%;bottom:72px;transform:translateX(-50%);z-index:60;
+  max-width:calc(100% - 32px);padding:10px 16px;border-radius:999px;
+  background:#0f1a30;border:1px solid var(--line);color:var(--txt);
+  font-size:13px;font-weight:700;text-align:center;
+}
+
+/* PC: más ancho y las órdenes en dos columnas */
+@media (min-width:760px){
+  .mo-app{max-width:880px;padding:20px 24px 80px}
+  .mo-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+  .mo-empty{grid-column:1/-1}
+  .mo-modal{max-width:420px}
+}
+/* ===== Mis órdenes · FIN ===== */

@@ -96,7 +96,7 @@ uses
 
 const
   // rutas que ya existen; las demás muestran "Próximamente" (agrega 'remesas' cuando exista)
-  RUTAS_ACTIVAS = ',tienda,beneficiarios,';
+  RUTAS_ACTIVAS = ',tienda,beneficiarios,cuenta,ordenes,';
 
 { ---------- utilidades ---------- }
 
@@ -174,14 +174,28 @@ procedure BloquearScroll(Bloquear: Boolean);
 begin
   asm
     var root = document.getElementById('ccRoot');
+    // devuelve cada scroll a donde estaba (el navegador lo puede reiniciar al cambiar el overflow)
+    var restaurar = function (lista, y) {
+      var f = function () {
+        (lista || []).forEach(function (o) { if (o.e.scrollTop !== o.t) { o.e.scrollTop = o.t; } });
+        if ((window.pageYOffset || 0) !== y) { window.scrollTo(0, y); }
+      };
+      f();
+      requestAnimationFrame(f);
+      setTimeout(f, 60);
+    };
     if (Bloquear && !window.CFLockOn) {
       window.CFLockOn = true;
       window.CFLockEls = [];
+      window.CFLockY = window.pageYOffset || document.documentElement.scrollTop || 0;
+      if (document.activeElement && document.activeElement !== document.body && document.activeElement.blur) {
+        document.activeElement.blur();   // un foco arriba también haría saltar la página
+      }
       var el = root;
       while (el && el.nodeType === 1) {
         var oy = getComputedStyle(el).overflowY;
         if (el === document.documentElement || el === document.body || oy === 'auto' || oy === 'scroll') {
-          window.CFLockEls.push({ e: el, p: el.style.overflow });
+          window.CFLockEls.push({ e: el, p: el.style.overflow, t: el.scrollTop });
           el.style.setProperty('overflow', 'hidden', 'important');
         }
         el = el.parentElement;
@@ -210,10 +224,13 @@ begin
       document.addEventListener('wheel', window.CFLockFn, { passive: false });
       document.addEventListener('touchmove', window.CFLockFn, { passive: false });
       document.addEventListener('keydown', window.CFLockKey);
+      restaurar(window.CFLockEls, window.CFLockY);
     }
     else if (!Bloquear && window.CFLockOn) {
       window.CFLockOn = false;
-      (window.CFLockEls || []).forEach(function (o) {
+      var lista = window.CFLockEls || [];
+      var y = window.CFLockY || 0;
+      lista.forEach(function (o) {
         o.e.style.removeProperty('overflow');
         if (o.p) { o.e.style.overflow = o.p; }
       });
@@ -223,6 +240,7 @@ begin
       document.removeEventListener('wheel', window.CFLockFn, { passive: false });
       document.removeEventListener('touchmove', window.CFLockFn, { passive: false });
       document.removeEventListener('keydown', window.CFLockKey);
+      restaurar(lista, y);
     }
   end;
 end;
@@ -463,6 +481,15 @@ begin
   if TNavegacion.RutaActual <> 'tienda' then
     TNavegacion.IrARuta('tienda', True);
   Cargar;
+    // quitar el foco automático del buscador (en celular abre el teclado solo)
+  asm
+    var quitarFoco = function () {
+      var a = document.activeElement;
+      if (a && a.id === 'ccBuscar') { a.blur(); }
+    };
+    setTimeout(quitarFoco, 0);
+    setTimeout(quitarFoco, 300);
+  end;
 end;
 
 procedure TForm15.Cargar;

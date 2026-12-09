@@ -1,0 +1,78 @@
+﻿<html>
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-type" content="text/html; charset=utf-8" />
+<title>Chicken Flash - Mis &oacute;rdenes</title>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="mo-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
+</svg>
+
+<div class="mo-app" id="moRoot">
+
+  <header class="mo-top">
+    <button class="mo-back" type="button" data-ac="volver" aria-label="Volver a la tienda"><svg class="mo-i"><use href="#mo-back"/></svg></button>
+    <div class="mo-title"><b>Mis &oacute;rdenes</b><small>Compras en tienda y env&iacute;os de remesas</small></div>
+    <span class="mo-pill" id="moCuenta">0 &oacute;rdenes</span>
+  </header>
+
+  <div class="mo-cache" id="moCache" hidden></div>
+
+  <div class="mo-chips" id="moChips">
+    <button type="button" class="on" data-ac="filtro" data-f="all">Todas</button>
+    <button type="button" data-ac="filtro" data-f="compra">Compras</button>
+    <button type="button" data-ac="filtro" data-f="remesa">Remesas</button>
+  </div>
+
+  <div class="mo-list" id="moLista"></div>
+
+  <!-- Detalle de una orden -->
+  <div class="mo-modal-wrap" id="moDet" data-ac="fondodet" hidden>
+    <div class="mo-modal">
+      <div class="mo-modal-head">
+        <b id="moDetTitulo">Orden</b>
+        <button type="button" class="mo-x" data-ac="cerrardet" aria-label="Cerrar">&#10005;</button>
+      </div>
+      <div class="mo-det-box">
+        <div><b>Tipo:</b> <span id="moDetTipo"></span></div>
+        <div><b>Estado:</b> <span id="moDetEstado"></span></div>
+        <div><b>Fecha:</b> <span id="moDetFecha"></span></div>
+        <div><b>Beneficiario:</b> <span id="moDetBenef"></span></div>
+        <div id="moDetTelFila"><b>Tel&eacute;fono:</b> <span id="moDetTel"></span></div>
+        <div><b>Entrega:</b> <span id="moDetEntrega"></span></div>
+        <div id="moDetMotivoFila" hidden><b>Motivo:</b> <span id="moDetMotivo"></span></div>
+      </div>
+      <div class="mo-items" id="moDetItems"></div>
+      <div class="mo-det-tot"><span>Total</span><b id="moDetTotal"></b></div>
+      <button type="button" class="mo-cancel" id="moCancelar" data-ac="cancelar" hidden>Cancelar pedido</button>
+      <button type="button" class="mo-btn-gold" data-ac="cerrardet">Cerrar</button>
+    </div>
+  </div>
+
+  <div class="mo-toast" id="moToast" hidden></div>
+
+  <!-- Molde de cada orden: el c&oacute;digo lo clona y rellena -->
+  <template id="tplOrdenT">
+    <article class="mo-card" data-id="">
+      <div class="mo-card-top">
+        <div class="mo-id"><span class="mo-cod"></span><span class="mo-tipo"></span></div>
+        <span class="mo-st"></span>
+      </div>
+      <div class="mo-meta">
+        <div><b>Beneficiario:</b> <span class="mo-benef"></span></div>
+        <div class="mo-detalle"></div>
+        <div class="mo-fecha"></div>
+      </div>
+      <div class="mo-foot">
+        <span class="mo-tot"></span>
+        <button type="button" class="mo-det-btn" data-ac="detalle">Ver detalle</button>
+      </div>
+    </article>
+  </template>
+
+  <div class="tc-pie" id="moPie"></div>
+
+</div>
+</body>
+</html>

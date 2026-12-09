@@ -4,15 +4,19 @@
   --txt:#f1f5fb;--mut:#93a0b6;--gold:#eab308;--ok:#4ade80;--wa:#15803d;--field:#0b1426;
   --fb:var(--font-body,"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif);
   --fh:var(--font-headline,"Radio Canada Big",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif);
-  width:100%;max-width:480px;min-height:100vh;min-height:100dvh;margin:0 auto;
-  padding:12px 16px calc(32px + env(safe-area-inset-bottom,0px));
-  display:flex;flex-direction:column;gap:14px;box-sizing:border-box;
+  width:100%;min-height:100vh;min-height:100dvh;box-sizing:border-box;
   background:var(--bg);color:var(--txt);font:14px/1.4 var(--fb);
 }
 :root[data-theme="light"] .fc{
   --bg:#f4f6fa;--card:#ffffff;--card2:#eef2f8;--line:#d3dbe8;
   --txt:#0f1a2e;--mut:#5b6b85;--gold:#b8860b;--field:#ffffff;
 }
+/* contenido centrado; el fondo oscuro lo pone .fc a todo el ancho (igual que .tc-app / .tc-in en la tienda) */
+.fc-in{max-width:480px;margin:0 auto;padding:12px 16px calc(44px + env(safe-area-inset-bottom,0px));
+  display:flex;flex-direction:column;gap:14px;box-sizing:border-box}
+/* pie fijo abajo: igual que .tc-pie de la tienda */
+.fc-pie{position:fixed;left:0;right:0;bottom:0;z-index:15;background:var(--bg);border-top:1px solid var(--line);
+  padding:6px 12px calc(6px + env(safe-area-inset-bottom,0px));text-align:center;font-size:11px;color:var(--mut)}
 /* fondo de toda la página (si no, en PC se ven franjas blancas a los lados) */
 html:has(.fc),html:has(.fc) body,body.tc-body,html:has(body.tc-body){background:#0b1426!important}
 :root[data-theme="light"]:has(.fc),:root[data-theme="light"]:has(.fc) body{background:#f4f6fa!important}
@@ -146,7 +150,7 @@ html:has(.fc),html:has(.fc) body,body.tc-body,html:has(body.tc-body){background:
 
 /* ===== PC / tablet: lista a la izquierda, resumen y botón fijos a la derecha ===== */
 @media (min-width:800px){
-  .fc{max-width:1040px;padding:16px 28px 48px;gap:18px}
+  .fc-in{max-width:1040px;padding:16px 28px calc(48px + env(safe-area-inset-bottom,0px));gap:18px}
   .fc-tt b{font-size:18px}.fc-tt small{font-size:12px}
   .fc-pill{font-size:12px;padding:5px 12px}
   .fc-cols{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start}

@@ -1,8 +1,8 @@
 unit uTiendaService;
 
 // Lecturas de la tienda del cliente. Usa las VISTAS secciones_tienda / productos_tienda
-// (sin costos) y la tabla carteles; reutiliza los tipos de uInventarioService.
-// Las lecturas pasan por THttp.Send, así que también quedan en la copia sin conexión.
+// (sin costos), la tabla carteles y la función mis_ordenes; reutiliza los tipos de uInventarioService.
+// Las lecturas pasan por THttp.Send (GET), así que también quedan en la copia sin conexión.
 
 interface
 
@@ -37,6 +37,41 @@ type
     Ids: TEnteros;             // ids de producto, del más vendido al menos
   end;
 
+  TOrdenItem = class
+  public
+    Nombre: string;
+    Unidad: string;            // 'lb' | 'paq' | 'u'
+    Cantidad: Double;
+    Precio: Double;
+    Subtotal: Double;
+  end;
+
+  TOrden = class
+  public
+    Id: string;                // uuid de la venta
+    Codigo: string;            // 'CF-1001'
+    Tipo: string;              // 'compra' (las remesas llegarán después)
+    Estado: string;            // 'pendiente' | 'entregada' | 'cancelada'
+    Fecha: string;             // ISO
+    Entrega: string;           // 'domicilio' | 'recoger'
+    Beneficiario: string;      // "Elena Gómez (Mamá)"
+    Telefono: string;
+    Municipio: string;
+    Direccion: string;
+    Total: Double;
+    Motivo: string;            // motivo de la cancelación
+    Items: array of TOrdenItem;
+  end;
+
+  TResultadoOrdenes = class
+  public
+    Ok: Boolean;
+    Error: string;
+    DeCache: Boolean;          // True = sin conexión: última copia guardada
+    CacheHora: string;
+    Items: array of TOrden;
+  end;
+
   TTiendaService = class
   public
     [async]
@@ -47,6 +82,8 @@ type
     class function CargarProductos: TResultadoProductos;
     [async]
     class function CargarTop: TResultadoTop;
+    [async]
+    class function CargarOrdenes: TResultadoOrdenes;
   end;
 
 implementation
@@ -216,6 +253,77 @@ begin
   SetLength(Result.Ids, Arr.length);
   for i := 0 to Arr.length - 1 do
     Result.Ids[i] := Integer(TJSObject(Arr[i])['producto_id']);
+  Result.Ok := True;
+end;
+
+// Pedidos web del cliente (función mis_ordenes), del más nuevo al más viejo.
+// Va por GET para que quede la copia y se vean sin conexión.
+class function TTiendaService.CargarOrdenes: TResultadoOrdenes;
+var
+  R: TApiResponse;
+  Arr, ArrIt: TJSArray;
+  O, D, X: TJSObject;
+  Od: TOrden;
+  It: TOrdenItem;
+  i, k: Integer;
+  Nom, Par: string;
+begin
+  Result := TResultadoOrdenes.Create;
+  R := await(TApiResponse, THttp.Send('GET', '/rest/v1/rpc/mis_ordenes', '', TSession.Token));
+  if not R.Ok then
+  begin
+    Result.Error := MsgError(R);
+    Exit;
+  end;
+  Result.DeCache := R.DeCache;
+  Result.CacheHora := R.CacheHora;
+
+  Arr := TJSArray(TJSJSON.parse(R.Body));
+  if Arr = nil then Arr := TJSArray.new;
+  SetLength(Result.Items, Arr.length);
+  for i := 0 to Arr.length - 1 do
+  begin
+    O := TJSObject(Arr[i]);
+    Od := TOrden.Create;
+    Od.Id := TextoJS(O['id']);
+    Od.Codigo := TextoJS(O['codigo']);
+    Od.Tipo := 'compra';
+    Od.Estado := TextoJS(O['estado']);
+    Od.Fecha := TextoJS(O['fecha']);
+    Od.Entrega := TextoJS(O['tipo_entrega']);
+    Od.Total := NumeroJS(O['total']);
+    Od.Motivo := TextoJS(O['motivo']);
+
+    // copia del beneficiario guardada en el pedido
+    if not (isNull(O['destinatario']) or isUndefined(O['destinatario'])) then
+    begin
+      D := TJSObject(O['destinatario']);
+      Nom := TextoJS(D['nombre']);
+      Par := TextoJS(D['parentesco']);
+      if Par <> '' then Nom := Nom + ' (' + Par + ')';
+      Od.Beneficiario := Nom;
+      Od.Telefono := TextoJS(D['telefono']);
+      Od.Municipio := TextoJS(D['municipio']);
+      Od.Direccion := TextoJS(D['direccion']);
+    end;
+
+    ArrIt := TJSArray(O['items']);
+    if ArrIt = nil then ArrIt := TJSArray.new;
+    SetLength(Od.Items, ArrIt.length);
+    for k := 0 to ArrIt.length - 1 do
+    begin
+      X := TJSObject(ArrIt[k]);
+      It := TOrdenItem.Create;
+      It.Nombre := TextoJS(X['nombre']);
+      It.Unidad := TextoJS(X['unidad']);
+      It.Cantidad := NumeroJS(X['cantidad']);
+      It.Precio := NumeroJS(X['precio']);
+      It.Subtotal := NumeroJS(X['subtotal']);
+      Od.Items[k] := It;
+    end;
+
+    Result.Items[i] := Od;
+  end;
   Result.Ok := True;
 end;
 

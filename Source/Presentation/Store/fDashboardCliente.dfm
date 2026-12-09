@@ -5,7 +5,7 @@ object Form15: TForm15
   object ccTitulo: TWebLabel
     Left = 202
     Top = 60
-    Width = 87
+    Width = 3
     Height = 15
     ElementID = 'ccTitulo'
     ElementFont = efCSS
@@ -58,6 +58,7 @@ object Form15: TForm15
     Top = 0
     Width = 96
     Height = 25
+    TabStop = False
     ChildOrder = 3
     ElementID = 'ccBuscar'
     ElementFont = efCSS

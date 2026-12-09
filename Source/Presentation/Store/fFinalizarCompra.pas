@@ -3,7 +3,7 @@ unit fFinalizarCompra;
 interface
 
 uses
-  System.SysUtils, System.Classes, System.DateUtils, JS, Web, WEBLib.Graphics, WEBLib.Controls,
+  System.SysUtils, System.Classes, JS, Web, WEBLib.Graphics, WEBLib.Controls,
   WEBLib.Forms, WEBLib.Dialogs, uBeneficiariosService;
 
 type
@@ -55,7 +55,7 @@ var
 implementation
 
 uses
-  uShell, uSession, uDom, uNavegacion, uPedidosService,uPie;
+  uShell, uSession, uDom, uNavegacion, uPedidosService, uPie;
 
 {$R *.dfm}
 
@@ -192,26 +192,17 @@ begin
   FBenId := 0;
   FIdPedido := '';
   FEnviando := False;
-    asm
+  asm
     document.body.classList.add('tc-body');   // fondo oscuro en toda la página
   end;
   Fc('fcCli').textContent := 'Chicken Flash · ' + TSession.UserName;
   Fc('finalizar').addEventListener('click', @AlClicFin);
-  PonerPie('ccPie');
+  PonerPie('fcPie');                // id propio: 'ccPie' ya existe en la tienda y getElementById devolvería ese
   LeerCarrito;
   PintarItems;
   PintarEntrega;
   PintarTotales;
   CargarBeneficiarios;
-end;
-
-procedure PonerPie(const IdPie: string);
-var
-  E: TJSElement;
-begin
-  E := document.getElementById(IdPie);
-  if E <> nil then
-    E.innerHTML := '&copy;  ' + IntToStr(YearOf(Now)) + ' Mercadito Chicken Flash';
 end;
 
 procedure TForm17.LeerCarrito;
@@ -247,7 +238,7 @@ end;
 procedure TForm17.GuardarCarrito;
 var
   Items: TJSArray;
-  It, Obj,O: TJSObject;
+  It, Obj, O: TJSObject;
   i: Integer;
 begin
   Items := TJSArray.new;

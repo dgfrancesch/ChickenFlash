@@ -1,0 +1,69 @@
+/* =====================================================================
+   cuenta.css - Mi cuenta del cliente (fCuenta, ruta #/cuenta)
+   Prefijo tc-. Cargar DESPUÉS de tienda.css.
+   La base (tc-body, tc-app, tc-in, tc-top, tc-i, tc-toast, tc-pie y las
+   variables --card, --line, --gold...) sigue viniendo de tienda.css.
+   ===================================================================== */
+
+/* ---- contenedor estrecho ---- */
+.tc-in.tc-in--estrecho{max-width:560px}
+
+/* ---- cabecera ---- */
+.tc-back-btn{width:38px;height:38px;border-radius:12px;background:var(--card,#1b2840);
+  border:1px solid var(--line,#33425e);display:grid;place-items:center;
+  color:var(--txt,#f1f5fb);flex:none;cursor:pointer}
+.tc-top-title{flex:1;min-width:0}
+.tc-top-title b{display:block;font-size:15px;line-height:1.15;font-family:var(--fh,inherit)}
+.tc-top-title small{color:var(--mut,#93a0b6);font-size:11px}
+
+/* ---- tarjeta de perfil ---- */
+.tc-prof{background:linear-gradient(135deg,#1e2e4a 0%,#152038 100%);
+  border:1px solid var(--line,#33425e);border-radius:18px;padding:14px;
+  display:flex;align-items:center;gap:12px}
+.tc-prof-av{width:46px;height:46px;border-radius:50%;background:var(--red,#b91c1c);
+  display:grid;place-items:center;font-size:18px;font-weight:800;flex:none;color:#fff}
+.tc-prof-meta{min-width:0}
+.tc-prof-meta b{display:block;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tc-prof-meta small{display:block;font-size:12px;color:var(--mut,#93a0b6)}
+
+/* ---- formulario ---- */
+.tc-form-card{background:var(--card,#1b2840);border:1px solid var(--line,#33425e);
+  border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.tc-sec-lbl{font-size:12px;font-weight:800;color:var(--gold,#eab308);
+  text-transform:uppercase;letter-spacing:.4px}
+.tc-sep{height:1px;background:var(--line,#33425e);margin:2px 0}
+.tc-fg{display:flex;flex-direction:column;gap:5px;min-width:0}
+.tc-fg label{font-size:12px;font-weight:700;color:#cbd5e1}
+.tc-inp{width:100%;height:42px;border-radius:12px;background:var(--field,#0b1426);
+  border:1px solid var(--line,#33425e);padding:0 12px;font-size:14px;outline:0;
+  color:var(--txt,#f1f5fb)}
+.tc-inp:focus{border-color:var(--gold,#eab308)}
+.tc-inp::placeholder{color:var(--mut,#93a0b6)}
+select.tc-inp{appearance:auto;cursor:pointer}
+.tc-inp option{background:var(--card,#1b2840);color:var(--txt,#f1f5fb)}
+
+/* ---- cambiar contraseña ---- */
+.tc-pwd-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;
+  gap:8px;padding:8px 10px;border-radius:12px;background:var(--card2,#16223a);
+  border:1px solid var(--line,#33425e);color:var(--txt,#f1f5fb);cursor:pointer}
+.tc-chev{color:var(--gold,#eab308);transition:transform .2s}
+.tc-pwd-toggle[aria-expanded="true"] .tc-chev{transform:rotate(180deg)}
+.tc-pwd-body{display:flex;flex-direction:column;gap:12px}
+.tc-pwd-body[hidden]{display:none}
+.tc-inp-wrap{position:relative;display:flex;align-items:center}
+.tc-inp.tc-inp--ojo{padding-right:40px}
+.tc-eye{position:absolute;right:10px;color:var(--mut,#93a0b6);display:grid;
+  place-items:center;padding:4px;background:none;border:0;cursor:pointer}
+.tc-eye svg.tc-i{width:18px;height:18px}
+
+/* ---- error y botón guardar ---- */
+.tc-err{padding:8px 12px;border-radius:10px;background:rgba(185,28,28,.22);
+  border:1px solid rgba(239,68,68,.45);color:#fecaca;font-size:12px;font-weight:600}
+.tc-err[hidden]{display:none}
+.tc-btn-save{width:100%;height:46px;border-radius:999px;background:var(--gold,#eab308);
+  color:#1a1300;font-size:14px;font-weight:800;border:0;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;gap:8px}
+.tc-btn-save:disabled{opacity:.6;cursor:default}
+
+/* ---- aviso ---- */
+.tc-toast[hidden]{display:none}

@@ -46,7 +46,10 @@ uses
   uBeneficiariosService in 'Source\Domain\Services\uBeneficiariosService.pas',
   fBeneficiarios in 'Source\Presentation\Store\fBeneficiarios.pas' {Form16: TWebForm} {*.html},
   uPedidosService in 'Source\Domain\Services\uPedidosService.pas',
-  fFinalizarCompra in 'Source\Presentation\Store\fFinalizarCompra.pas' {Form17: TWebForm} {*.html};
+  fFinalizarCompra in 'Source\Presentation\Store\fFinalizarCompra.pas' {Form17: TWebForm} {*.html},
+  fCuenta in 'Source\Presentation\Store\fCuenta.pas' {Form18: TWebForm} {*.html},
+  uCuentaService in 'Source\Domain\Services\uCuentaService.pas',
+  fMisOrdenes in 'Source\Presentation\Store\fMisOrdenes.pas' {Form19: TWebForm} {*.html};
 
 {$R *.res}
 
@@ -63,6 +66,8 @@ begin
       Application.CreateForm(TForm15, Form15);
   Application.CreateForm(TForm16, Form16);
   Application.CreateForm(TForm17, Form17);
+  Application.CreateForm(TForm18, Form18);
+  Application.CreateForm(TForm19, Form19);
   end
     else
     begin
