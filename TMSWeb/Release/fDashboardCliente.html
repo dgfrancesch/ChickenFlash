@@ -1,0 +1,167 @@
+﻿<html>
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-type" content="text/html; charset=utf-8" />
+<title>Chicken Flash - Tienda</title>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="tc-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="tc-heart" viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 00-7.8 0L12 5.6l-1-1a5.5 5.5 0 00-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 000-7.8z"/></symbol>
+  <symbol id="tc-zoom" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M11 8v6M8 11h6"/></symbol>
+  <symbol id="tc-cart" viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.7 12.4a1 1 0 001 .8h9.4a1 1 0 001-.8L21 7H6"/></symbol>
+  <symbol id="tc-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></symbol>
+  <symbol id="tc-store" viewBox="0 0 24 24"><path d="M3 9l1.5-5h15L21 9M4 9v11h16V9M9 20v-6h6v6"/></symbol>
+  <symbol id="tc-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+  <symbol id="tc-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.8-3.6 5-5 8-5s6.2 1.4 8 5"/></symbol>
+  <symbol id="tc-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c1.5-3 4-4.5 7-4.5s5.5 1.5 7 4.5"/><circle cx="17" cy="9" r="2.5"/><path d="M18 15.5c2 .5 3.5 1.8 4 4.5"/></symbol>
+  <symbol id="tc-rem" viewBox="0 0 24 24"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/></symbol>
+  <symbol id="tc-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></symbol>
+  <symbol id="tc-bolsa" viewBox="0 0 24 24"><path d="M6 8h12l1 12H5zM9 8a3 3 0 016 0"/></symbol>
+  <symbol id="tc-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 014.3 1.8c0 1.5-1.8 2-1.8 3.2M12 17.5h.01"/></symbol>
+  <symbol id="tc-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></symbol>
+  <symbol id="tc-phone" viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 01-2.2 2 19.8 19.8 0 01-8.6-3.1 19.5 19.5 0 01-6-6A19.8 19.8 0 012.1 4.2 2 2 0 014.1 2h3a2 2 0 012 1.7c.1 1 .4 2 .7 2.9a2 2 0 01-.5 2.1L8.1 9.9a16 16 0 006 6l1.2-1.2a2 2 0 012.1-.5c.9.3 1.9.6 2.9.7A2 2 0 0122 16.9z"/></symbol>
+  <symbol id="tc-out" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
+</svg>
+
+<div class="tc-app" id="ccRoot">
+<div class="tc-in">
+
+  <header class="tc-top">
+    <button class="tc-menu-btn" type="button" data-ac="menu" aria-label="Abrir men&uacute;"><svg class="tc-i"><use href="#tc-menu"/></svg></button>
+    <img class="tc-logo" src="Assets/logo.png" alt="Chicken Flash">
+    <div class="tc-who"><b id="ccSaludo">Chicken Flash</b><small>Carnes, mariscos y mercado</small></div>
+    <button class="tc-cart-btn" type="button" data-ac="carrito" aria-label="Ver carrito">
+      <svg class="tc-i"><use href="#tc-cart"/></svg><span class="tc-cnt" id="ccCnt" hidden>0</span>
+    </button>
+  </header>
+
+  <!-- Carrito desplegable -->
+  <section class="tc-cart-drop" id="ccCartDrop" hidden>
+    <div class="tc-cd-head"><b id="ccCdTitulo">Tu carrito</b><button class="tc-cd-empty-btn" type="button" data-ac="vaciar">Vaciar</button></div>
+    <div class="tc-cd-list" id="ccCdLista"></div>
+    <div class="tc-cd-hint" id="ccCdHint" hidden>Desliza para ver m&aacute;s productos</div>
+    <div class="tc-cd-foot" id="ccCdPie">
+      <div class="tc-cd-tot"><small>Total estimado</small><b id="ccCdTotal">0 CUP</b></div>
+      <button class="tc-cd-go" type="button" data-ac="pagar">Elegir beneficiario y pagar</button>
+    </div>
+  </section>
+
+  <label class="tc-search">
+    <svg class="tc-i"><use href="#tc-search"/></svg>
+    <input id="ccBuscar" type="search" placeholder="Buscar productos..." autocomplete="off">
+  </label>
+
+  <!-- Carrusel: se llena con la tabla "carteles" -->
+  <section class="tc-carousel" id="ccCarrusel" aria-label="Promociones" hidden>
+    <div class="tc-car-track" id="ccTrack"></div>
+    <div class="tc-car-dots" id="ccDots"></div>
+  </section>
+
+  <!-- M&aacute;s vendidos: sale de la vista top_tienda -->
+  <section class="tc-sec" id="ccTopSec" hidden>
+    <div class="tc-sec-h"><h2>M&aacute;s vendidos</h2><span>Favoritos del mes</span></div>
+    <div class="tc-rail" id="ccRail"></div>
+  </section>
+
+  <section class="tc-sec">
+    <h2 id="ccTitulo">Todos los productos</h2>
+    <div class="tc-chips" id="ccFiltros"></div>
+    <div class="tc-cats" id="ccCats" hidden></div>
+    <div class="tc-grid" id="ccGrid"></div>
+  </section>
+
+  <!-- Men&uacute; lateral -->
+  <div class="tc-backdrop" id="ccFondo" data-ac="cerrar" hidden></div>
+  <aside class="tc-drawer" id="ccMenu" hidden>
+    <div class="tc-dr-head">
+      <div class="tc-dr-user"><div class="tc-av" id="ccMenuInicial">C</div><div><b id="ccMenuNombre">Cliente</b></div></div>
+      <button type="button" data-ac="cerrar" style="color:var(--mut);font-size:18px;font-weight:700" aria-label="Cerrar">&#10005;</button>
+    </div>
+    <div class="tc-dr-list">
+      <button class="tc-dr-item tc-on" type="button" data-ac="inicio"><span class="tc-dr-item-l"><svg class="tc-i"><use href="#tc-store"/></svg>Inicio &middot; Tienda</span></button>
+      <button class="tc-dr-item" type="button" data-ac="ir" data-ruta="remesas"><span class="tc-dr-item-l"><svg class="tc-i"><use href="#tc-rem"/></svg>Env&iacute;o de remesas</span></button>
+      <button class="tc-dr-item" type="button" data-ac="deseos"><span class="tc-dr-item-l"><svg class="tc-i"><use href="#tc-heart"/></svg>Mi lista de deseos</span><span class="tc-dr-badge" id="ccMenuDeseos">0</span></button>
+      <button class="tc-dr-item" type="button" data-ac="pronto"><span class="tc-dr-item-l"><svg class="tc-i"><use href="#tc-list"/></svg>Mis &oacute;rdenes</span></button>
+      <button class="tc-dr-item" type="button" data-ac="pronto"><span class="tc-dr-item-l"><svg class="tc-i"><use href="#tc-users"/></svg>Beneficiarios</span></button>
+      <button class="tc-dr-item" type="button" data-ac="pronto"><span class="tc-dr-item-l"><svg class="tc-i"><use href="#tc-user"/></svg>Mi cuenta</span></button>
+      <div class="tc-dr-sep"></div>
+      <button class="tc-dr-item" type="button" data-ac="info" data-info="faq"><span class="tc-dr-item-l"><svg class="tc-i"><use href="#tc-help"/></svg>Preguntas frecuentes (FAQ)</span></button>
+      <button class="tc-dr-item" type="button" data-ac="info" data-info="about"><span class="tc-dr-item-l"><svg class="tc-i"><use href="#tc-info"/></svg>Sobre nosotros</span></button>
+      <button class="tc-dr-item" type="button" data-ac="info" data-info="contact"><span class="tc-dr-item-l"><svg class="tc-i"><use href="#tc-phone"/></svg>Contacto</span></button>
+      <div class="tc-dr-sep"></div>
+      <button class="tc-dr-item" type="button" data-ac="salir"><span class="tc-dr-item-l"><svg class="tc-i"><use href="#tc-out"/></svg>Cerrar sesi&oacute;n</span></button>
+    </div>
+  </aside>
+
+  <!-- Visor de foto (lupa) -->
+  <div class="tc-modal-wrap" id="ccVisor" data-ac="fondovisor" hidden>
+    <div class="tc-modal">
+      <div class="tc-modal-head"><b id="ccVisorTitulo">Producto</b><button type="button" data-ac="cerrarvisor" style="color:var(--mut);font-size:18px;font-weight:700" aria-label="Cerrar">&#10005;</button></div>
+      <div class="tc-modal-photo" id="ccVisorFoto"></div>
+      <div style="display:flex;justify-content:space-between;align-items:center"><span id="ccVisorDetalle" style="color:var(--mut);font-size:13px"></span><b id="ccVisorPrecio" style="color:var(--gold);font-size:17px"></b></div>
+    </div>
+  </div>
+
+  <!-- Info: FAQ, sobre nosotros, contacto -->
+  <div class="tc-modal-wrap" id="ccInfo" data-ac="fondoinfo" hidden>
+    <div class="tc-modal">
+      <div class="tc-modal-head"><b id="ccInfoTitulo">Info</b><button type="button" data-ac="cerrarinfo" style="color:var(--mut);font-size:18px;font-weight:700" aria-label="Cerrar">&#10005;</button></div>
+      <div id="ccInfoCuerpo"></div>
+    </div>
+  </div>
+
+  <div class="tc-toast" id="ccToast" hidden></div>
+
+  <!-- Moldes: el c&oacute;digo los clona y rellena textos y data-* -->
+  <template id="tplFiltroT"><button class="tc-chip" type="button" data-ac="seccion" data-seccion=""></button></template>
+
+  <template id="tplProductoT">
+    <article class="tc-prod" data-id="">
+      <div class="tc-ph" data-tono="1">
+        <img class="tc-foto" alt="" hidden>
+        <svg class="tc-i" style="width:28px;height:28px"><use href="#tc-bolsa"/></svg>
+        <span class="tc-un"></span>
+        <span class="tc-top-tag" hidden>Top</span>
+        <div class="tc-zoom" data-ac="zoom"></div>
+        <button class="tc-wish-btn" type="button" data-ac="deseo" aria-label="Favorito"><svg class="tc-i"><use href="#tc-heart"/></svg></button>
+      </div>
+      <div class="tc-pb"><b class="tc-nombre"></b><small class="tc-detalle"></small><div class="tc-precio"></div><div class="tc-ctl"></div></div>
+    </article>
+  </template>
+
+  <template id="tplCategoriaT"><button class="tc-cat-card" type="button" data-ac="seccion" data-seccion=""><span class="tc-cat-l"><span class="tc-cat-ico" data-tono="1"><svg class="tc-i"><use href="#tc-bolsa"/></svg></span><span><b class="tc-cat-n"></b><small class="tc-cat-c"></small></span></span><span class="tc-cat-go">Ver &rarr;</span></button></template>
+
+  <template id="tplAgregarT"><button class="tc-add" type="button" data-ac="mas"><svg class="tc-i"><use href="#tc-cart"/></svg>Agregar</button></template>
+  <template id="tplCantidadT"><div class="tc-pill"><button class="tc-rb" type="button" data-ac="menos" aria-label="Quitar">&minus;</button><span class="tc-q"></span><button class="tc-rb tc-g" type="button" data-ac="mas" aria-label="Agregar">+</button></div></template>
+
+  <template id="tplLineaT">
+    <div class="tc-cd-row" data-id="">
+      <div class="tc-cd-info"><b class="tc-nombre"></b><small class="tc-sub"></small></div>
+      <div class="tc-cd-acts">
+        <div class="tc-cd-step"><button type="button" data-ac="menos" aria-label="Restar">&minus;</button><span class="tc-q"></span><button class="tc-g" type="button" data-ac="mas" aria-label="Sumar">+</button></div>
+        <button class="tc-cd-del" type="button" data-ac="quitar" aria-label="Quitar"><svg class="tc-i"><use href="#tc-trash"/></svg></button>
+      </div>
+    </div>
+  </template>
+
+  <template id="tplCartelT">
+    <div class="tc-slide"><div class="tc-hero">
+      <div class="tc-hero-txt"><span class="tc-tag"></span><b class="tc-ct"></b><small class="tc-cx"></small><button class="tc-cta" type="button" data-ac="ir" data-ruta="" hidden></button></div>
+      <img class="tc-hero-img" alt="" hidden>
+    </div></div>
+  </template>
+
+  <template id="tplNexoT">
+    <div class="tc-slide"><div class="tc-hero tc-hero--nexo">
+      <div class="tc-hero-txt"><span class="tc-tag"></span><b class="tc-ct"></b><small class="tc-cx"></small><button class="tc-cta" type="button" data-ac="ir" data-ruta="" hidden></button></div>
+      <img class="tc-nexo-logo" src="Assets/Remesa.jpg" alt="NexoFamiliar">
+    </div></div>
+  </template>
+
+  <div class="tc-pie" id="ccPie"></div>
+
+</div>
+</div>
+</body>
+</html>

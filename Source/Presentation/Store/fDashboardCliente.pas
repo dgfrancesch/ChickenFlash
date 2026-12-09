@@ -1,0 +1,968 @@
+unit fDashboardCliente;
+
+// Tienda del cliente (ruta #/tienda). HTML: fDashboardCliente.html. Estilos: tienda.css (prefijo tc-).
+// Lee las VISTAS productos_tienda / secciones_tienda y la tabla carteles (uTiendaService).
+// El carrito vive en el equipo ('cf:tienda_cart'): sumar y quitar no toca la BD.
+
+interface
+
+uses
+  System.SysUtils, System.Classes, JS, Web, WEBLib.Graphics, WEBLib.Controls,
+  WEBLib.Forms, WEBLib.Dialogs, WEBLib.WebCtrls, uInventarioService, uTiendaService,
+  Vcl.Controls, Vcl.StdCtrls, WEBLib.StdCtrls;
+
+type
+  TForm15 = class(TWebForm)
+    ccMenuInicial: TWebHTMLDiv;
+    ccGrid: TWebHTMLDiv;
+    ccInfoCuerpo: TWebHTMLDiv;
+    ccBuscar: TWebEdit;
+    ccRail: TWebHTMLDiv;
+    ccFiltros: TWebHTMLDiv;
+    ccVisorFoto: TWebHTMLDiv;
+    ccPie: TWebHTMLDiv;
+    ccCdLista: TWebHTMLDiv;
+    ccTrack: TWebHTMLDiv;
+    ccInfo: TWebHTMLDiv;
+    ccCdPie: TWebHTMLDiv;
+    ccRoot: TWebHTMLDiv;
+    ccTitulo: TWebLabel;
+    ccCats: TWebHTMLDiv;
+    ccVisor: TWebHTMLDiv;
+    ccToast: TWebHTMLDiv;
+    ccFondo: TWebHTMLDiv;
+    ccVisorDetalle: TWebHTMLSpan;
+    ccCdHint: TWebHTMLDiv;
+    ccMenuDeseos: TWebHTMLSpan;
+    ccDots: TWebHTMLDiv;
+    ccCnt: TWebHTMLSpan;                       // ElementID = ccRoot
+    procedure WebFormCreate(Sender: TObject);
+  private
+    FSecciones: array of TSeccion;
+    FProductos: array of TProducto;
+    FQ: array of Double;                       // cantidad en el carrito (mismo orden que FProductos)
+    FSeccionId: Integer;                       // 0 = todos, -1 = lista de deseos
+    FBusqueda: string;
+    FTop: TEnteros;                            // ids de "Más vendidos"
+    FAjustes: TJSObject;                       // tienda_ajustes (contacto, sobre nosotros)
+    [async]
+    procedure Cargar;
+    [async]
+    procedure CargarTop;
+    [async]
+    procedure CargarCarteles;
+    function IndiceDe(Id: Integer): Integer;
+    function TonoDe(SeccionId: Integer): Integer;
+    procedure GuardarCarrito;
+    procedure RestaurarCarrito;
+    function Ajuste(const Clave, Defecto: string): string;
+    function CrearTarjeta(i: Integer): TJSElement;
+    procedure PintarTop;
+    procedure PintarResumen;
+    procedure Info(const Clave: string);
+    procedure PintarCarteles(RC: TResultadoCarteles);
+    procedure PintarFiltros;
+    procedure PintarProductos;
+    procedure PintarCarrito;
+    procedure Repintar;
+    procedure Accionar(Id: Integer; const Accion: string);
+    procedure Vaciar;
+    procedure AlternarDeseo(Id: Integer);
+    procedure Zoom(Id: Integer);
+    procedure FiltrarSeccion(Id: Integer);
+    procedure Buscar(const Texto: string);
+    procedure Menu(Abrir: Boolean);
+    procedure Ir(const Ruta: string);
+    procedure Pagar;
+  end;
+
+var
+  Form15: TForm15;
+
+implementation
+
+uses
+  uShell, uSession, uDom, uNavegacion, uPie;
+
+{$R *.dfm}
+
+const
+  // rutas que ya existen; las demás muestran "Próximamente" (agrega 'remesas' cuando exista)
+  RUTAS_ACTIVAS = ',tienda,';
+
+{ ---------- utilidades ---------- }
+
+function Por(const Id: string): TJSElement;
+begin
+  Result := document.getElementById(Id);
+end;
+
+function R2(V: Double): Double;
+begin
+  Result := Round(V * 100) / 100;
+end;
+
+function Normalizar(const S: string): string;
+begin
+  asm
+    Result = String(S).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  end;
+end;
+
+function PrimerNombre(const S: string): string;
+begin
+  asm
+    Result = String(S).trim().split(/\s+/)[0] || '';
+  end;
+end;
+
+function UnidadDe(P: TProducto): string;
+begin
+  if P.TipoVenta = 'paquete_peso' then Result := 'paq'
+  else if P.TipoVenta = 'unidad' then Result := 'u'
+  else Result := 'lb';
+end;
+
+function DetalleDe(P: TProducto): string;
+begin
+  if P.TipoVenta = 'paquete_peso' then
+    Result := 'Paquete ' + Numero(P.LibrasPorPaquete, 3) + ' lb'
+  else if P.TipoVenta = 'unidad' then
+    Result := 'Por unidad'
+  else
+    Result := 'Por libra';
+end;
+
+// libras de 0.5 en 0.5; paquetes y unidades de 1 en 1
+function Paso(P: TProducto): Double;
+begin
+  if P.TipoVenta = 'peso' then Result := 0.5 else Result := 1;
+end;
+
+procedure PonerTexto(Raiz: TJSElement; const Selector, Texto: string);
+var
+  El: TJSElement;
+begin
+  El := Raiz.querySelector(Selector);
+  if El <> nil then El.textContent := Texto;
+end;
+
+procedure Aviso(const Msg: string);
+begin
+  asm
+    var t = document.getElementById('ccToast');
+    if (t) {
+      t.textContent = Msg; t.hidden = false;
+      clearTimeout(window.CFTcToast);
+      window.CFTcToast = setTimeout(function () { t.hidden = true; }, 1800);
+    }
+  end;
+end;
+
+procedure Ocultar(const Id: string; Valor: Boolean);
+begin
+  asm
+    var e = document.getElementById(Id);
+    if (e) { e.hidden = Valor; }
+  end;
+end;
+
+// texto del admin -> HTML seguro con saltos de línea
+function ATextoHtml(const S: string): string;
+begin
+  asm
+    Result = String(S).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
+  end;
+end;
+
+function SonNexo(const T: string): Boolean;
+begin
+  asm
+    Result = /^nexo\s*familiar$/i.test(String(T).trim());
+  end;
+end;
+
+{ lista de deseos: guardada en el equipo ('cf:tienda_deseos', se borra al cerrar sesión) }
+
+function EsDeseo(Id: Integer): Boolean;
+begin
+  asm
+    var a = [];
+    try { a = JSON.parse(localStorage.getItem('cf:tienda_deseos') || '[]'); } catch (e) { a = []; }
+    Result = Array.isArray(a) && a.indexOf(Id) >= 0;
+  end;
+end;
+
+function CuentaDeseos: Integer;
+begin
+  asm
+    var a = [];
+    try { a = JSON.parse(localStorage.getItem('cf:tienda_deseos') || '[]'); } catch (e) { a = []; }
+    Result = Array.isArray(a) ? a.length : 0;
+  end;
+end;
+
+// devuelve True si quedó marcado como deseo
+function CambiarDeseo(Id: Integer): Boolean;
+begin
+  asm
+    var a = [];
+    try { a = JSON.parse(localStorage.getItem('cf:tienda_deseos') || '[]'); } catch (e) { a = []; }
+    if (!Array.isArray(a)) { a = []; }
+    var k = a.indexOf(Id);
+    if (k >= 0) { a.splice(k, 1); } else { a.push(Id); }
+    try { localStorage.setItem('cf:tienda_deseos', JSON.stringify(a)); } catch (e) { }
+    Result = k < 0;
+  end;
+end;
+
+// La foto aparece cuando carga; si falla se queda el ícono
+procedure PonerFoto(Ph: TJSElement; const Url: string);
+begin
+  asm
+    var img = Ph.querySelector('.tc-foto');
+    if (img && Url) {
+      img.addEventListener('load', function () { img.removeAttribute('hidden'); });
+      img.addEventListener('error', function () { img.setAttribute('hidden', ''); });
+      img.setAttribute('src', Url);
+    }
+  end;
+end;
+
+// Cambia solo cada Segundos; se pausa al tocar o con la pestaña oculta; se apaga sola al salir de la pantalla.
+// Al cambiar el tamaño de la ventana vuelve a centrar el cartel actual.
+procedure IniciarCarrusel(Segundos: Integer);
+begin
+  asm
+    if (window.CFCarTimer) { clearInterval(window.CFCarTimer); window.CFCarTimer = null; }
+    if (window.CFCarResize) { window.removeEventListener('resize', window.CFCarResize); window.CFCarResize = null; }
+    var t = document.getElementById('ccTrack'), d = document.getElementById('ccDots');
+    if (t && d) {
+      var pausa = false, cur = 0, enResize = false, tmr = null;
+      var actual = function () { return Math.round(t.scrollLeft / Math.max(1, t.clientWidth + 10)); };
+      var ir = function (i) {
+        var n = t.children.length;
+        if (n) { cur = (i + n) % n; t.scrollTo({ left: cur * (t.clientWidth + 10), behavior: 'smooth' }); }
+      };
+      t.addEventListener('scroll', function () {
+        if (enResize) { return; }
+        cur = actual();
+        d.querySelectorAll('.tc-dot').forEach(function (x, k) { x.classList.toggle('on', k === cur); });
+      }, { passive: true });
+      window.CFCarResize = function () {
+        var tt = document.getElementById('ccTrack');
+        if (!tt) { return; }
+        enResize = true;
+        tt.scrollTo({ left: cur * (tt.clientWidth + 10), behavior: 'auto' });
+        clearTimeout(tmr);
+        tmr = setTimeout(function () { enResize = false; }, 200);
+      };
+      window.addEventListener('resize', window.CFCarResize);
+      ['touchstart', 'pointerdown'].forEach(function (ev) { t.addEventListener(ev, function () { pausa = true; }, { passive: true }); });
+      ['touchend', 'pointerup', 'pointercancel'].forEach(function (ev) { t.addEventListener(ev, function () { pausa = false; }, { passive: true }); });
+      d.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-slide]');
+        if (b) { ir(Number(b.getAttribute('data-slide'))); }
+      });
+      if (t.children.length > 1) {
+        window.CFCarTimer = setInterval(function () {
+          if (!document.getElementById('ccTrack')) { clearInterval(window.CFCarTimer); window.CFCarTimer = null; return; }
+          if (!document.hidden && !pausa) { ir(cur + 1); }
+        }, Segundos * 1000);
+      }
+    }
+  end;
+end;
+
+// En PC la rueda del ratón desplaza de lado las secciones y "Más vendidos" (al llegar al borde sigue la página)
+procedure RuedaHorizontal(const Id: string);
+begin
+  asm
+    var e = document.getElementById(Id);
+    if (e) {
+      e.addEventListener('wheel', function (ev) {
+        var max = e.scrollWidth - e.clientWidth;
+        if (Math.abs(ev.deltaY) > Math.abs(ev.deltaX) && max > 0 &&
+            ((ev.deltaY > 0 && e.scrollLeft < max - 1) || (ev.deltaY < 0 && e.scrollLeft > 0))) {
+          e.scrollLeft += ev.deltaY;
+          ev.preventDefault();
+        }
+      }, { passive: false });
+    }
+  end;
+end;
+
+{ ---------- eventos del HTML (se crean por código) ---------- }
+
+function AlClicTienda(Event: TJSEvent): Boolean;
+var
+  El, Fila: TJSElement;
+  F: TForm15;
+  Ac: string;
+  Id: Integer;
+begin
+  Result := True;
+  if not (TShell.Actual is TForm15) then Exit;
+  F := TForm15(TShell.Actual);
+
+  // un clic fuera del carrito desplegable lo cierra
+  asm
+    var cd = document.getElementById('ccCartDrop'), tg = Event.target;
+    if (cd && !cd.hidden && !tg.closest('#ccCartDrop') && !tg.closest('[data-ac="carrito"]')) { cd.hidden = true; }
+  end;
+
+  El := Ancestro(TJSElement(Event.target), '[data-ac]');
+  if El = nil then Exit;
+  Ac := string(El.getAttribute('data-ac'));
+
+  Fila := Ancestro(El, '[data-id]');
+  if Fila <> nil then
+    Id := StrToIntDef(string(Fila.getAttribute('data-id')), 0)
+  else
+    Id := 0;
+
+  if (Ac = 'mas') or (Ac = 'menos') or (Ac = 'quitar') then F.Accionar(Id, Ac)
+  else if Ac = 'deseo' then F.AlternarDeseo(Id)
+  else if Ac = 'zoom' then F.Zoom(Id)
+  else if Ac = 'seccion' then F.FiltrarSeccion(StrToIntDef(string(El.getAttribute('data-seccion')), 0))
+  else if Ac = 'vaciar' then F.Vaciar
+  else if Ac = 'pagar' then F.Pagar
+  else if Ac = 'carrito' then
+  begin
+    F.Menu(False);
+    asm
+      var cd = document.getElementById('ccCartDrop');
+      if (cd) { cd.hidden = !cd.hidden; }
+    end;
+  end
+  else if Ac = 'menu' then F.Menu(True)
+  else if Ac = 'cerrar' then F.Menu(False)
+  else if Ac = 'ir' then F.Ir(string(El.getAttribute('data-ruta')))
+  else if Ac = 'inicio' then begin F.Menu(False); F.FiltrarSeccion(0); end
+  else if Ac = 'deseos' then begin F.Menu(False); F.FiltrarSeccion(-1); end
+  else if Ac = 'pronto' then begin F.Menu(False); Aviso('Próximamente'); end
+  else if Ac = 'info' then F.Info(string(El.getAttribute('data-info')))
+  else if Ac = 'cerrarinfo' then Por('ccInfo').setAttribute('hidden', '')
+  else if (Ac = 'fondoinfo') and (El = TJSElement(Event.target)) then
+    Por('ccInfo').setAttribute('hidden', '')
+  else if Ac = 'salir' then TShell.CerrarSesion
+  else if Ac = 'cerrarvisor' then Por('ccVisor').setAttribute('hidden', '')
+  else if (Ac = 'fondovisor') and (El = TJSElement(Event.target)) then
+    Por('ccVisor').setAttribute('hidden', '');
+end;
+
+function AlEscribirTienda(Event: TJSEvent): Boolean;
+var
+  Inp: TJSElement;
+begin
+  Result := True;
+  if not (TShell.Actual is TForm15) then Exit;
+  Inp := Ancestro(TJSElement(Event.target), '#ccBuscar');
+  if Inp = nil then Exit;
+  TForm15(TShell.Actual).Buscar(string(TJSHTMLInputElement(Inp).value));
+end;
+
+{ ---------- pantalla ---------- }
+
+procedure TForm15.WebFormCreate(Sender: TObject);
+var
+  Nombre: string;
+begin
+  Nombre := TSession.UserName;
+  if Trim(Nombre) <> '' then
+  begin
+    Por('ccSaludo').textContent := 'Hola, ' + PrimerNombre(Nombre);
+    Por('ccMenuNombre').textContent := Nombre;
+    Por('ccMenuInicial').textContent := UpperCase(Copy(Trim(Nombre), 1, 1));
+  end;
+  asm
+    document.body.classList.add('tc-body');   // fondo oscuro en toda la página
+  end;
+  Por('ccBuscar').setAttribute('placeholder', 'Buscar productos...');
+  PonerPie('ccPie');                // el mismo pie del login y del registro
+  RuedaHorizontal('ccFiltros');
+  RuedaHorizontal('ccRail');
+  TShell.Actual := Self;            // la barra inferior del admin no aplica al cliente
+
+  ccRoot.ElementHandle.addEventListener('click', @AlClicTienda);
+  ccRoot.ElementHandle.addEventListener('input', @AlEscribirTienda);
+  if TNavegacion.RutaActual <> 'tienda' then
+    TNavegacion.IrARuta('tienda', True);
+  Cargar;
+end;
+
+procedure TForm15.Cargar;
+var
+  RS: TResultadoSecciones;
+  RP: TResultadoProductos;
+  i: Integer;
+begin
+  Por('ccGrid').innerHTML := '<div class="tc-vacio">Cargando productos...</div>';
+  CargarCarteles;                              // en paralelo: no se espera
+
+  RS := await(TResultadoSecciones, TTiendaService.CargarSecciones);
+  if TShell.Actual <> Self then Exit;
+  if not RS.Ok then
+  begin
+    Por('ccGrid').innerHTML := '<div class="tc-vacio">' + Esc(RS.Error) + '</div>';
+    Exit;
+  end;
+  RP := await(TResultadoProductos, TTiendaService.CargarProductos);
+  if TShell.Actual <> Self then Exit;
+  if not RP.Ok then
+  begin
+    Por('ccGrid').innerHTML := '<div class="tc-vacio">' + Esc(RP.Error) + '</div>';
+    Exit;
+  end;
+
+  FSecciones := RS.Items;
+  FProductos := RP.Items;
+  SetLength(FQ, Length(FProductos));
+  for i := 0 to High(FQ) do
+    FQ[i] := 0;
+  FSeccionId := 0;
+  RestaurarCarrito;
+  PintarFiltros;
+  Repintar;
+  CargarTop;
+end;
+
+procedure TForm15.CargarTop;
+var
+  RT: TResultadoTop;
+begin
+  RT := await(TResultadoTop, TTiendaService.CargarTop);
+  if TShell.Actual <> Self then Exit;
+  if RT.Ok then
+  begin
+    FTop := RT.Ids;
+    PintarTop;
+  end;
+end;
+
+procedure TForm15.CargarCarteles;
+var
+  RC: TResultadoCarteles;
+begin
+  RC := await(TResultadoCarteles, TTiendaService.CargarCarteles);
+  if TShell.Actual <> Self then Exit;
+  if RC.Ok then
+  begin
+    FAjustes := RC.Ajustes;
+    PintarCarteles(RC);
+  end;
+end;
+
+function TForm15.IndiceDe(Id: Integer): Integer;
+var
+  i: Integer;
+begin
+  Result := -1;
+  for i := 0 to High(FProductos) do
+    if FProductos[i].Id = Id then
+    begin
+      Result := i;
+      Exit;
+    end;
+end;
+
+// Cada sección toma uno de 4 tonos para las fotos sin imagen
+function TForm15.TonoDe(SeccionId: Integer): Integer;
+var
+  i: Integer;
+begin
+  Result := 1;
+  for i := 0 to High(FSecciones) do
+    if FSecciones[i].Id = SeccionId then
+    begin
+      Result := (i mod 4) + 1;
+      Exit;
+    end;
+end;
+
+{ ---------- carrito (en el equipo) ---------- }
+
+procedure TForm15.GuardarCarrito;
+var
+  O: TJSObject;
+  i: Integer;
+begin
+  O := TJSObject.new;
+  for i := 0 to High(FProductos) do
+    if FQ[i] > 0 then
+      O[IntToStr(FProductos[i].Id)] := FQ[i];
+  window.localStorage.setItem('cf:tienda_cart', TJSJSON.stringify(O));
+end;
+
+// Recupera el carrito guardado; si un producto ya no existe o tiene menos stock, se ajusta
+procedure TForm15.RestaurarCarrito;
+var
+  Txt: string;
+  O: TJSObject;
+  i: Integer;
+  V: Double;
+begin
+  Txt := string(window.localStorage.getItem('cf:tienda_cart'));
+  if (Txt = '') or (Txt = 'null') then Exit;
+  try
+    O := TJSObject(TJSJSON.parse(Txt));
+    for i := 0 to High(FProductos) do
+      if not isUndefined(O[IntToStr(FProductos[i].Id)]) then
+      begin
+        V := Double(O[IntToStr(FProductos[i].Id)]);
+        if V > FProductos[i].Stock then V := FProductos[i].Stock;
+        if V > 0 then FQ[i] := V;
+      end;
+  except
+  end;
+end;
+
+procedure TForm15.Accionar(Id: Integer; const Accion: string);
+var
+  i: Integer;
+  V: Double;
+begin
+  i := IndiceDe(Id);
+  if i < 0 then Exit;
+  if Accion = 'mas' then
+  begin
+    V := R2(FQ[i] + Paso(FProductos[i]));
+    if V > FProductos[i].Stock then
+    begin
+      V := FProductos[i].Stock;
+      Aviso('Solo quedan ' + Numero(V, 2) + ' ' + UnidadDe(FProductos[i]));
+    end
+    else if FQ[i] = 0 then
+      Aviso('Agregado al carrito');
+    FQ[i] := V;
+  end
+  else if Accion = 'menos' then
+  begin
+    V := R2(FQ[i] - Paso(FProductos[i]));
+    if V < 0 then V := 0;
+    FQ[i] := V;
+  end
+  else if Accion = 'quitar' then
+  begin
+    FQ[i] := 0;
+    Aviso('Producto quitado');
+  end;
+  Repintar;
+end;
+
+procedure TForm15.Vaciar;
+var
+  i: Integer;
+begin
+  for i := 0 to High(FQ) do
+    FQ[i] := 0;
+  Repintar;
+  Aviso('Carrito vaciado');
+end;
+
+procedure TForm15.Pagar;
+var
+  i: Integer;
+  N: Integer;
+begin
+  N := 0;
+  for i := 0 to High(FQ) do
+    if FQ[i] > 0 then Inc(N);
+  if N = 0 then Exit;
+  // el carrito ya está guardado en 'cf:tienda_cart'; falta la pantalla de beneficiario y pago
+  Aviso('Próximamente: elegir beneficiario y pagar');
+end;
+
+{ ---------- deseos, visor, menú ---------- }
+
+procedure TForm15.AlternarDeseo(Id: Integer);
+begin
+  if CambiarDeseo(Id) then
+    Aviso('Guardado en lista de deseos')
+  else
+    Aviso('Quitado de deseos');
+  Repintar;
+end;
+
+procedure TForm15.Zoom(Id: Integer);
+var
+  i: Integer;
+  P: TProducto;
+begin
+  i := IndiceDe(Id);
+  if i < 0 then Exit;
+  P := FProductos[i];
+  Por('ccVisorTitulo').textContent := P.Nombre;
+  if P.FotoUrl <> '' then
+    Por('ccVisorFoto').innerHTML := '<img src="' + Esc(P.FotoUrl) + '" alt="">'
+  else
+    Por('ccVisorFoto').innerHTML :=
+      '<svg class="tc-i" style="width:54px;height:54px;color:var(--gold)"><use href="#tc-bolsa"/></svg>';
+  Por('ccVisorDetalle').textContent := DetalleDe(P) + ' - ' + UnidadDe(P);
+  Por('ccVisorPrecio').textContent := Miles(P.Precio) + ' CUP';
+  Por('ccVisor').removeAttribute('hidden');
+end;
+
+procedure TForm15.Menu(Abrir: Boolean);
+begin
+  if Abrir then
+  begin
+    Por('ccCartDrop').setAttribute('hidden', '');
+    Por('ccFondo').removeAttribute('hidden');
+    Por('ccMenu').removeAttribute('hidden');
+  end
+  else
+  begin
+    Por('ccFondo').setAttribute('hidden', '');
+    Por('ccMenu').setAttribute('hidden', '');
+  end;
+end;
+
+procedure TForm15.Ir(const Ruta: string);
+var
+  R: string;
+begin
+  R := Ruta;
+  if Copy(R, 1, 2) = '#/' then Delete(R, 1, 2);
+  if R = '' then Exit;
+  Menu(False);
+  if Pos(',' + R + ',', RUTAS_ACTIVAS) = 0 then
+    Aviso('Próximamente')
+  else
+    TNavegacion.IrARuta(R);
+end;
+
+{ ---------- carteles ---------- }
+
+procedure TForm15.PintarCarteles(RC: TResultadoCarteles);
+var
+  i: Integer;
+  C: TCartel;
+  Slide, El, Dot: TJSElement;
+  Ruta: string;
+begin
+  Por('ccTrack').innerHTML := '';
+  Por('ccDots').innerHTML := '';
+  if Length(RC.Items) = 0 then
+  begin
+    Por('ccCarrusel').setAttribute('hidden', '');
+    Exit;
+  end;
+
+  for i := 0 to High(RC.Items) do
+  begin
+    C := RC.Items[i];
+    if C.Tipo = 'remesas' then
+      Slide := Clonar('tplNexoT')
+    else
+      Slide := Clonar('tplCartelT');
+
+    El := Slide.querySelector('.tc-tag');
+    if C.Etiqueta = '' then
+      El.setAttribute('hidden', '')
+    else
+      El.textContent := C.Etiqueta;
+
+    El := Slide.querySelector('.tc-ct');
+    if SonNexo(C.Titulo) then
+      El.innerHTML := '<span class="r">Nexo</span><span class="y">Familiar</span>'
+    else
+      El.textContent := C.Titulo;
+
+    PonerTexto(Slide, '.tc-cx', C.Texto);
+
+    if C.ImagenUrl <> '' then
+    begin
+      if C.Tipo = 'remesas' then
+        Slide.querySelector('.tc-nexo-logo').setAttribute('src', C.ImagenUrl)
+      else
+      begin
+        El := Slide.querySelector('.tc-hero-img');
+        El.setAttribute('src', C.ImagenUrl);
+        El.removeAttribute('hidden');
+      end;
+    end;
+
+    if C.BotonTexto <> '' then
+    begin
+      El := Slide.querySelector('.tc-cta');
+      El.textContent := C.BotonTexto;
+      Ruta := C.Destino;
+      El.setAttribute('data-ruta', Ruta);
+      El.removeAttribute('hidden');
+    end;
+    Por('ccTrack').appendChild(Slide);
+
+    if Length(RC.Items) > 1 then
+    begin
+      Dot := TJSElement(document.createElement('button'));
+      Dot.setAttribute('type', 'button');
+      Dot.setAttribute('data-slide', IntToStr(i));
+      Dot.setAttribute('aria-label', 'Cartel ' + IntToStr(i + 1));
+      if i = 0 then Dot.setAttribute('class', 'tc-dot on') else Dot.setAttribute('class', 'tc-dot');
+      Por('ccDots').appendChild(Dot);
+    end;
+  end;
+  Por('ccCarrusel').removeAttribute('hidden');
+  IniciarCarrusel(RC.Segundos);
+end;
+
+{ ---------- filtros y búsqueda ---------- }
+
+procedure TForm15.PintarFiltros;
+var
+  i: Integer;
+
+  procedure Chip(const Nombre: string; Id: Integer);
+  var
+    B: TJSElement;
+  begin
+    B := Clonar('tplFiltroT');
+    B.textContent := Nombre;
+    B.setAttribute('data-seccion', IntToStr(Id));
+    if Id = FSeccionId then B.setAttribute('class', 'tc-chip on');
+    Por('ccFiltros').appendChild(B);
+  end;
+
+begin
+  Por('ccFiltros').innerHTML := '';
+  Chip('Todos', 0);
+  for i := 0 to High(FSecciones) do
+    Chip(FSecciones[i].Nombre, FSecciones[i].Id);
+  Chip('Resumen', -2);
+end;
+
+procedure TForm15.FiltrarSeccion(Id: Integer);
+begin
+  FSeccionId := Id;
+  PintarFiltros;
+  PintarProductos;
+end;
+
+procedure TForm15.Buscar(const Texto: string);
+begin
+  FBusqueda := Normalizar(Trim(Texto));
+  PintarProductos;
+end;
+
+{ ---------- productos ---------- }
+
+function TForm15.CrearTarjeta(i: Integer): TJSElement;
+var
+  P: TProducto;
+  Card, Ph, Ctl, Molde: TJSElement;
+  Precio: string;
+begin
+  P := FProductos[i];
+    Card := Clonar('tplProductoT');
+    Card.setAttribute('data-id', IntToStr(P.Id));
+    Ph := Card.querySelector('.tc-ph');
+    Ph.setAttribute('data-tono', IntToStr(TonoDe(P.SeccionId)));
+    PonerFoto(Ph, P.FotoUrl);
+    PonerTexto(Card, '.tc-un', UnidadDe(P));
+    PonerTexto(Card, '.tc-nombre', P.Nombre);
+    PonerTexto(Card, '.tc-detalle', DetalleDe(P));
+    Precio := Miles(P.Precio) + ' CUP';
+    if P.TipoVenta = 'peso' then Precio := Precio + '/lb';
+    PonerTexto(Card, '.tc-precio', Precio);
+    PonerClase(Card.querySelector('.tc-wish-btn'), 'tc-liked', EsDeseo(P.Id));
+
+    Ctl := Card.querySelector('.tc-ctl');
+    if FQ[i] > 0 then
+    begin
+      Molde := Clonar('tplCantidadT');
+      PonerTexto(Molde, '.tc-q', Numero(FQ[i], 2));
+      Ctl.appendChild(Molde);
+    end
+    else
+      Ctl.appendChild(Clonar('tplAgregarT'));
+  Result := Card;
+end;
+
+procedure TForm15.PintarProductos;
+var
+  i, N, k: Integer;
+  P: TProducto;
+  Card, Ph, Ctl, Molde: TJSElement;
+  Precio, Titulo: string;
+begin
+  Ocultar('ccCats', FSeccionId <> -2);
+  Ocultar('ccGrid', FSeccionId = -2);
+  if FSeccionId = -2 then
+  begin
+    PintarResumen;
+    Exit;
+  end;
+  Por('ccGrid').innerHTML := '';
+  N := 0;
+  for i := 0 to High(FProductos) do
+  begin
+    P := FProductos[i];
+    if P.Stock <= 0 then Continue;
+    if (FSeccionId = -1) and (not EsDeseo(P.Id)) then Continue;
+    if (FSeccionId > 0) and (P.SeccionId <> FSeccionId) then Continue;
+    if (FBusqueda <> '') and (Pos(FBusqueda, Normalizar(P.Nombre)) = 0) then Continue;
+
+    Por('ccGrid').appendChild(CrearTarjeta(i));
+    Inc(N);
+  end;
+
+  if FBusqueda <> '' then Titulo := 'Resultados de b&uacute;squeda'
+  else if FSeccionId = -1 then Titulo := 'Mi lista de deseos'
+  else if FSeccionId = 0 then Titulo := 'Todos los productos'
+  else
+  begin
+    Titulo := 'Productos';
+    for k := 0 to High(FSecciones) do
+      if FSecciones[k].Id = FSeccionId then Titulo := Esc(FSecciones[k].Nombre);
+  end;
+  Por('ccTitulo').innerHTML := Titulo;
+
+  if N = 0 then
+  begin
+    if FSeccionId = -1 then
+      Por('ccGrid').innerHTML := '<div class="tc-vacio">A&uacute;n no tienes favoritos. Toca el coraz&oacute;n en un producto.</div>'
+    else if FBusqueda <> '' then
+      Por('ccGrid').innerHTML := '<div class="tc-vacio">No hay productos que coincidan con tu b&uacute;squeda.</div>'
+    else
+      Por('ccGrid').innerHTML := '<div class="tc-vacio">No hay productos disponibles por ahora.</div>';
+  end;
+end;
+
+{ ---------- carrito desplegable ---------- }
+
+procedure TForm15.PintarCarrito;
+var
+  i, N: Integer;
+  Total: Double;
+  Fila: TJSElement;
+begin
+  N := 0;
+  Total := 0;
+  Por('ccCdLista').innerHTML := '';
+  for i := 0 to High(FProductos) do
+  begin
+    if FQ[i] <= 0 then Continue;
+    Inc(N);
+    Total := Total + FQ[i] * FProductos[i].Precio;
+    Fila := Clonar('tplLineaT');
+    Fila.setAttribute('data-id', IntToStr(FProductos[i].Id));
+    PonerTexto(Fila, '.tc-nombre', FProductos[i].Nombre);
+    PonerTexto(Fila, '.tc-sub', Numero(FQ[i], 2) + ' x ' + Miles(FProductos[i].Precio) + ' = '
+      + Miles(FQ[i] * FProductos[i].Precio) + ' CUP');
+    PonerTexto(Fila, '.tc-q', Numero(FQ[i], 2));
+    Por('ccCdLista').appendChild(Fila);
+  end;
+
+  if N = 1 then
+    Por('ccCdTitulo').textContent := 'Tu carrito - 1 producto'
+  else
+    Por('ccCdTitulo').textContent := 'Tu carrito - ' + IntToStr(N) + ' productos';
+  Por('ccCnt').textContent := IntToStr(N);
+  if N > 2 then Por('ccCdHint').removeAttribute('hidden') else Por('ccCdHint').setAttribute('hidden', '');
+  if N = 0 then
+  begin
+    Por('ccCnt').setAttribute('hidden', '');
+    Por('ccCdPie').setAttribute('hidden', '');
+    Por('ccCdLista').innerHTML :=
+      '<div class="tc-cd-empty">Tu carrito est&aacute; vac&iacute;o. Agrega productos desde el cat&aacute;logo.</div>';
+  end
+  else
+  begin
+    Por('ccCnt').removeAttribute('hidden');
+    Por('ccCdPie').removeAttribute('hidden');
+    Por('ccCdTotal').textContent := Miles(Total) + ' CUP';
+  end;
+  Por('ccMenuDeseos').textContent := IntToStr(CuentaDeseos);
+end;
+
+function TForm15.Ajuste(const Clave, Defecto: string): string;
+begin
+  Result := Defecto;
+  if (FAjustes <> nil) and (not isUndefined(FAjustes[Clave])) then
+    Result := string(FAjustes[Clave]);
+end;
+
+procedure TForm15.PintarTop;
+var
+  j, i, N: Integer;
+  Card: TJSElement;
+begin
+  Por('ccRail').innerHTML := '';
+  N := 0;
+  for j := 0 to High(FTop) do
+  begin
+    i := IndiceDe(FTop[j]);
+    if (i < 0) or (FProductos[i].Stock <= 0) then Continue;
+    Card := CrearTarjeta(i);
+    Card.querySelector('.tc-top-tag').removeAttribute('hidden');
+    Por('ccRail').appendChild(Card);
+    Inc(N);
+  end;
+  Ocultar('ccTopSec', N = 0);
+end;
+
+procedure TForm15.PintarResumen;
+var
+  i, k, N: Integer;
+  Card: TJSElement;
+begin
+  Por('ccCats').innerHTML := '';
+  for i := 0 to High(FSecciones) do
+  begin
+    N := 0;
+    for k := 0 to High(FProductos) do
+      if (FProductos[k].SeccionId = FSecciones[i].Id) and (FProductos[k].Stock > 0) then Inc(N);
+    Card := Clonar('tplCategoriaT');
+    Card.setAttribute('data-seccion', IntToStr(FSecciones[i].Id));
+    Card.querySelector('.tc-cat-ico').setAttribute('data-tono', IntToStr(TonoDe(FSecciones[i].Id)));
+    PonerTexto(Card, '.tc-cat-n', FSecciones[i].Nombre);
+    if N = 1 then
+      PonerTexto(Card, '.tc-cat-c', '1 producto')
+    else
+      PonerTexto(Card, '.tc-cat-c', IntToStr(N) + ' productos');
+    Por('ccCats').appendChild(Card);
+  end;
+  Por('ccTitulo').innerHTML := 'Explorar por categor&iacute;a';
+end;
+
+// FAQ, sobre nosotros y contacto (los textos de contacto vienen de tienda_ajustes)
+procedure TForm15.Info(const Clave: string);
+var
+  Html: string;
+begin
+  Menu(False);
+  if Clave = 'faq' then
+  begin
+    Por('ccInfoTitulo').textContent := 'Preguntas frecuentes';
+    Html :=
+      '<div class="tc-faq"><b>&iquest;Cu&aacute;ndo elijo env&iacute;o o recoger?</b><p>Al tocar el carrito arriba y finalizar compra, eliges env&iacute;o a domicilio o recogida en mercado.</p></div>' +
+      '<div class="tc-faq"><b>&iquest;C&oacute;mo guardo favoritos?</b><p>Toca el coraz&oacute;n rojo en cualquier producto y encu&eacute;ntralos en Mi lista de deseos dentro del men&uacute;.</p></div>' +
+      '<div class="tc-faq"><b>&iquest;Qu&eacute; m&eacute;todos de pago aceptan?</b><p>Efectivo en CUP, transferencia y divisas al cambio del d&iacute;a.</p></div>';
+  end
+  else if Clave = 'about' then
+  begin
+    Por('ccInfoTitulo').textContent := 'Sobre nosotros';
+    Html := '<p class="tc-info-t">' + ATextoHtml(Ajuste('sobre_nosotros', 'Chicken Flash Mercadito')) + '</p>';
+  end
+  else
+  begin
+    Por('ccInfoTitulo').textContent := 'Contacto';
+    Html := '<div class="tc-info-l">' +
+      '<div><b>WhatsApp:</b> <span style="color:var(--gold)">' + ATextoHtml(Ajuste('contacto_whatsapp', '')) + '</span></div>' +
+      '<div><b>Direcci&oacute;n:</b> ' + ATextoHtml(Ajuste('contacto_direccion', '')) + '</div>' +
+      '<div><b>Horario:</b> ' + ATextoHtml(Ajuste('contacto_horario', '')) + '</div></div>';
+  end;
+  Por('ccInfoCuerpo').innerHTML := Html;
+  Por('ccInfo').removeAttribute('hidden');
+end;
+
+procedure TForm15.Repintar;
+begin
+  PintarProductos;
+  PintarTop;
+  PintarCarrito;
+  GuardarCarrito;
+end;
+
+end.

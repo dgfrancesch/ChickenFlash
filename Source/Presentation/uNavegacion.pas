@@ -15,13 +15,18 @@ type
     class function RutaActual: string; // lee #/ruta (por defecto 'vender')
     class procedure IrARuta(const ARuta: string; AReemplazar: Boolean = False);
     class procedure Iniciar;
+    // ---- tienda del cliente ----
+    class procedure PonerRol(const ARol: string);   // se llama al iniciar sesión
+    class function EsCliente: Boolean;              // True = la sesión es de un cliente
+    class procedure IniciarTienda;                  // escucha #/ruta sin la barra del admin
+    class procedure IrATienda;                      // abre fDashboardCliente (TForm15)
   end;
 
 implementation
 
 uses
   uShell, uAjustes, fDashboard, fInventory, fAddProduct, fSecciones, fCobrar,
-  fTasas, fAjustes, fHistorial, fConteo, fDeudas,fReportes,fCaja;
+  fTasas, fAjustes, fHistorial, fConteo, fDeudas,fReportes,fCaja, fDashboardCliente;
 
 function ClasePorRuta(const ARuta: string): TWebFormClass;
 begin
@@ -58,6 +63,16 @@ var
   Clase: TWebFormClass;
 begin
   Result := True;
+
+  // un cliente solo ve las pantallas de la tienda: las del admin nunca se abren
+  if TNavegacion.EsCliente then
+  begin
+    if TNavegacion.RutaActual = 'tienda' then
+      TNavegacion.IrATienda;
+    // aquí se agregarán las demás pantallas del cliente (remesas, órdenes...)
+    Exit;
+  end;
+
   Clase := ClasePorRuta(TNavegacion.RutaActual);
   if Clase <> nil then
     TNavegacion.IrA(Clase);
@@ -127,6 +142,49 @@ begin
   end;
 
   TShell.Iniciar;
+end;
+
+{ ---------- tienda del cliente ---------- }
+
+// El rol se guarda en el equipo para saber qué pantalla abrir al recargar la página.
+// Se vuelve a escribir en cada inicio de sesión, así nunca queda el de otro usuario.
+class procedure TNavegacion.PonerRol(const ARol: string);
+begin
+  window.localStorage.setItem('cf:rol', ARol);
+end;
+
+class function TNavegacion.EsCliente: Boolean;
+begin
+  asm
+    Result = localStorage.getItem('cf:rol') === 'cliente';
+  end;
+end;
+
+// No llama a TShell.Iniciar: la barra inferior y el menú "Más" son del admin
+class procedure TNavegacion.IniciarTienda;
+begin
+  if not FEscuchando then
+  begin
+    FEscuchando := True;
+    window.addEventListener('hashchange', @AlCambiarHash);
+  end;
+end;
+
+class procedure TNavegacion.IrATienda;
+var
+  Anterior: TWebForm;
+
+  procedure AlCrear(AForm: TObject);
+  begin
+    if Anterior <> nil then
+      Anterior.Free;
+  end;
+
+begin
+  if (TShell.Actual <> nil) and (TShell.Actual.ClassType = TForm15) then
+    Exit;
+  Anterior := TShell.Actual;
+  TShell.Actual := TForm15.CreateNew(@AlCrear);
 end;
 
 end.

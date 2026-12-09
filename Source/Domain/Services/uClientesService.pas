@@ -55,16 +55,18 @@ begin
     end;
 
     // OJO: no se llama a TSession.Save; si no, HaySesion mandaría al cliente al panel de admin
-    if R.Ok then
+        if R.Ok then
       Result.Ok := True
-    else if (R.Status = 422) or (Pos('already', LowerCase(R.Body)) > 0) then
+    else if Pos('user_already_exists', R.Body) > 0 then
       Result.Mensaje := 'Ese usuario ya existe, prueba con otro'
+    else if Pos('weak_password', R.Body) > 0 then
+      Result.Mensaje := 'Contraseña demasiado débil, usa otra'
     else if R.Status = 429 then
       Result.Mensaje := 'Demasiados intentos. Espera un momento.'
-    else if R.Status = 400 then
-      Result.Mensaje := 'Datos no válidos. Revisa usuario y contraseña.'
+    else if R.Status = 0 then
+      Result.Mensaje := 'No se pudo conectar. Revisa el internet.'
     else
-      Result.Mensaje := 'No se pudo conectar. Revisa el internet.';
+      Result.Mensaje := 'Error ' + IntToStr(R.Status) + ': ' + Copy(R.Body, 1, 220); // TEMPORAL
   end;
 end;
 

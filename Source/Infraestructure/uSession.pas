@@ -40,6 +40,7 @@ end;
 class procedure TSession.Clear;
 begin
   window.localStorage.removeItem(SESSION_KEY);
+  window.localStorage.removeItem('cf:rol');
 end;
 
 class function TSession.Token: string;

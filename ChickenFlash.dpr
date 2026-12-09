@@ -40,7 +40,9 @@ uses
   uHistorialService in 'Source\Domain\Services\uHistorialService.pas',
   uIds in 'Source\Infraestructure\uIds.pas',
   uClientesService in 'Source\Domain\Services\uClientesService.pas',
-  fRegistro in 'Source\Presentation\Store\fRegistro.pas' {Form14: TWebForm} {*.html};
+  fRegistro in 'Source\Presentation\Store\fRegistro.pas' {Form14: TWebForm} {*.html},
+  fDashboardCliente in 'Source\Presentation\Store\fDashboardCliente.pas' {Form15: TWebForm} {*.html},
+  uTiendaService in 'Source\Domain\Services\uTiendaService.pas';
 
 {$R *.res}
 
@@ -49,16 +51,26 @@ begin
   Application.MainFormOnTaskbar := True;
   if TAuthService.HaySesion then
   begin
-    TNavegacion.Iniciar;
-    TNavegacion.IrARuta(TNavegacion.RutaActual, True); // normaliza la URL
-        if TNavegacion.RutaActual = 'inventario' then
-  Application.CreateForm(TForm3, Form3)
-    else if TNavegacion.RutaActual = 'agregar' then
-      Application.CreateForm(TForm4, Form4)
-    else if TNavegacion.RutaActual = 'secciones' then
-      Application.CreateForm(TForm5, Form5)
+    if TNavegacion.EsCliente then
+    begin
+      // sesión de cliente: abre la tienda, sin la barra ni el menú del admin
+      TNavegacion.IniciarTienda;
+      TNavegacion.IrARuta('tienda', True);
+      Application.CreateForm(TForm15, Form15);
+  end
     else
-      Application.CreateForm(TForm2, Form2);
+    begin
+      TNavegacion.Iniciar;
+      TNavegacion.IrARuta(TNavegacion.RutaActual, True); // normaliza la URL
+      if TNavegacion.RutaActual = 'inventario' then
+        Application.CreateForm(TForm3, Form3)
+      else if TNavegacion.RutaActual = 'agregar' then
+        Application.CreateForm(TForm4, Form4)
+      else if TNavegacion.RutaActual = 'secciones' then
+        Application.CreateForm(TForm5, Form5)
+      else
+        Application.CreateForm(TForm2, Form2);
+    end;
   end
   else
   begin

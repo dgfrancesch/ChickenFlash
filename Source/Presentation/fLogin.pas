@@ -24,6 +24,7 @@ type
     procedure btnCrearClick(Sender: TObject);
   private
     procedure AbrirDashboard;
+    procedure AbrirTienda;
     procedure Form14Lista(AForm: TObject);
   public
   end;
@@ -66,6 +67,15 @@ begin
   TNavegacion.IrA(TForm2);
 end;
 
+// Cliente: abre la tienda (TForm15) sin la barra ni el menú del admin
+procedure TForm1.AbrirTienda;
+begin
+  TNavegacion.Registrar(Self);
+  TNavegacion.IniciarTienda;
+  TNavegacion.IrARuta('tienda', True);
+  TNavegacion.IrATienda;
+end;
+
 procedure TForm1.btnCrearClick(Sender: TObject);
 begin
   Form14 := TForm14.CreateNew(@Form14Lista);
@@ -83,13 +93,13 @@ begin
     btnEntrar.Enabled := True;
   end;
 
-   if R.Ok then
+  if R.Ok then
   begin
+    TNavegacion.PonerRol(R.Rol);     // se guarda para saber qué abrir al recargar
     if R.Rol = 'admin' then
       AbrirDashboard
     else
-      // TODO: aquí irá fDashboardCliente
-      lblError.Caption := 'Tu cuenta es válida. La tienda estará disponible pronto.';
+      AbrirTienda;
   end
   else
     lblError.Caption := R.Mensaje;

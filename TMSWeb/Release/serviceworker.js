@@ -19,6 +19,7 @@ var CACHED_URLS = [
   "Assets/logo-grande.png",
   "Assets/logo-web.webp",
   "Assets/mercaditologo.jpg",
+  "Assets/Remesa.jpg",
   "ChickenFlash.js",
   "Css/addProduct.css",
   "Css/ajustes.css",
@@ -26,6 +27,7 @@ var CACHED_URLS = [
   "Css/cobrar.css",
   "Css/conteo.css",
   "Css/dashboard.css",
+  "Css/dashboardCliente.css",
   "Css/deudas.css",
   "Css/historial.css",
   "Css/Inventario.css",
@@ -52,6 +54,7 @@ var CACHED_URLS = [
   "Source/Presentation/fReportes.html",
   "Source/Presentation/fSecciones.html",
   "Source/Presentation/fTasas.html",
+  "Source/Presentation/Store/fDashboardCliente.html",
   "Source/Presentation/Store/fRegistro.html",
   "styles.css"
 ];

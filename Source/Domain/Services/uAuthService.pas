@@ -72,10 +72,9 @@ begin
   begin
     Result.Ok := True;
     Result.Rol := Rol;
-    // Los clientes no guardan sesión hasta que exista fDashboardCliente;
-    // si no, HaySesion los mandaría al panel de admin al recargar.
-    if Rol = 'admin' then
-      TSession.Save(R.Body);
+    // Admin y cliente guardan sesión. Al recargar, el .dpr mira el rol guardado
+    // (TNavegacion.EsCliente) para abrir la tienda o el panel de admin.
+    TSession.Save(R.Body);
   end
   else if R.Status = 400 then
     Result.Mensaje := 'Usuario o contraseña incorrectos'
