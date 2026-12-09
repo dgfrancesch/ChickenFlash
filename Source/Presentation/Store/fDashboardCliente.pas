@@ -96,7 +96,7 @@ uses
 
 const
   // rutas que ya existen; las demás muestran "Próximamente" (agrega 'remesas' cuando exista)
-  RUTAS_ACTIVAS = ',tienda,beneficiarios,cuenta,ordenes,';
+  RUTAS_ACTIVAS = ',tienda,beneficiarios,cuenta,ordenes,faq,';
 
 { ---------- utilidades ---------- }
 
