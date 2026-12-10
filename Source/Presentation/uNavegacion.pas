@@ -26,7 +26,7 @@ type
 implementation
 
 uses
-  uShell, uAjustes, fDashboard, fInventory, fAddProduct, fSecciones, fCobrar,fMisOrdenes, fFaq,
+  uShell, uAjustes, fDashboard, fInventory, fAddProduct, fSecciones, fCobrar,fMisOrdenes, fFaq,fRemesas,
   fTasas, fAjustes, fHistorial, fConteo, fDeudas,fReportes,fCaja, fDashboardCliente, fBeneficiarios,fFinalizarCompra,fCuenta;
 
 function ClasePorRuta(const ARuta: string): TWebFormClass;
@@ -79,7 +79,9 @@ begin
           else if TNavegacion.RutaActual = 'ordenes' then
       TNavegacion.IrACliente(TForm19)
       else if TNavegacion.RutaActual = 'faq' then
-      TNavegacion.IrACliente(TForm20);
+      TNavegacion.IrACliente(TForm20)
+          else if TNavegacion.RutaActual = 'remesas' then
+      TNavegacion.IrACliente(TForm21);
     Exit;
   end;
 

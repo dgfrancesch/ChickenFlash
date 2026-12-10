@@ -234,6 +234,12 @@
             <FormType>dfm</FormType>
             <DesignClass>TWebForm</DesignClass>
         </DCCReference>
+        <DCCReference Include="Source\Domain\Services\uRemesasService.pas"/>
+        <DCCReference Include="Source\Presentation\Store\fRemesas.pas">
+            <Form>Form21</Form>
+            <FormType>dfm</FormType>
+            <DesignClass>TWebForm</DesignClass>
+        </DCCReference>
         <None Include="index.html"/>
         <None Include="Manifest.json"/>
         <None Include="serviceworker.js"/>
@@ -348,6 +354,7 @@
         <None Include="Css\cuenta.css"/>
         <None Include="Css\misordenes.css"/>
         <None Include="Css\faq.css"/>
+        <None Include="Css\remesas.css"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>
@@ -665,6 +672,12 @@
                     </Platform>
                 </DeployFile>
                 <DeployFile LocalName="Css\registro.css" Configuration="Release" Class="ProjectFile">
+                    <Platform Name="Win32">
+                        <RemoteDir>.\</RemoteDir>
+                        <Overwrite>true</Overwrite>
+                    </Platform>
+                </DeployFile>
+                <DeployFile LocalName="Css\remesas.css" Configuration="Release" Class="ProjectFile">
                     <Platform Name="Win32">
                         <RemoteDir>.\</RemoteDir>
                         <Overwrite>true</Overwrite>

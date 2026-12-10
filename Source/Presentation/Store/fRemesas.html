@@ -1,0 +1,107 @@
+<html>
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-type" content="text/html; charset=utf-8" />
+<title>Chicken Flash - Env&iacute;o de remesas</title>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="rm-i-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
+  <symbol id="rm-i-wa" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></symbol>
+</svg>
+
+<div class="rm-app" id="rmRoot" data-wa="5350502014">
+<div class="rm-in">
+
+  <header class="rm-top">
+    <a href="#/tienda" class="rm-back" aria-label="Volver a la tienda"><svg class="rm-i"><use href="#rm-i-back"/></svg></a>
+    <div class="rm-tt"><b>Env&iacute;o de remesas</b><small id="rmCli">NexoFamiliar</small></div>
+    <span class="rm-pill" id="rmTasaPill">1 USD = &hellip; CUP</span>
+  </header>
+
+  <section class="rm-hero" aria-label="NexoFamiliar">
+    <img class="rm-logo" src="Assets/Remesa.jpg" alt="NexoFamiliar">
+    <div>
+      <div class="rm-brand"><span class="r">Nexo</span><span class="y">Familiar</span></div>
+      <p>Env&iacute;a dinero a tu familia, entrega el mismo d&iacute;a, directo a la puerta.</p>
+    </div>
+  </section>
+
+  <section class="rm-sec">
+    <h2>1. Monto a entregar (USD)</h2>
+    <div class="rm-box">
+      <label class="rm-amt">
+        <span class="rm-pre">$</span>
+        <input id="rmMonto" type="number" inputmode="decimal" min="0" step="any" autocomplete="off" aria-label="Monto en USD">
+        <span class="rm-cur">USD</span>
+      </label>
+      <div class="rm-presets" id="rmPresets">
+        <button type="button" data-amt="50">$50</button>
+        <button type="button" data-amt="100">$100</button>
+        <button type="button" data-amt="150">$150</button>
+        <button type="button" data-amt="200">$200</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="rm-sec">
+    <h2>2. Moneda a entregar</h2>
+    <div class="rm-modos" id="rmModos">
+      <button type="button" class="rm-modo on" data-modo="usd">
+        <b>Entregar en USD</b>
+        <small>Efectivo directo en d&oacute;lares</small>
+        <span class="rm-tag" id="rmTagUsd">110 por 100</span>
+      </button>
+      <button type="button" class="rm-modo" data-modo="mn">
+        <b>Moneda Nacional (MN)</b>
+        <small>Al cambio del d&iacute;a</small>
+        <span class="rm-tag" id="rmTagMn">elToque</span>
+      </button>
+    </div>
+  </section>
+
+  <section class="rm-sec">
+    <div class="rm-sh">
+      <h2>3. Seleccionar beneficiario</h2>
+      <a href="#/beneficiarios" class="rm-act">+ Nuevo</a>
+    </div>
+    <div class="rm-bens" id="rmBens"><div class="rm-vacio">Cargando beneficiarios...</div></div>
+    <div class="rm-hint" id="rmBenHint" hidden>Desliza para ver m&aacute;s beneficiarios</div>
+  </section>
+
+  <section class="rm-sec">
+    <h2>4. Resumen de la remesa</h2>
+    <div class="rm-sum">
+      <div class="rm-recv"><span>Beneficiario recibe</span><b id="rmRecibe">0 USD</b></div>
+      <div class="rm-row"><span>Tarifa / tasa aplicada</span><span id="rmTasaInfo"></span></div>
+      <div class="rm-sep"></div>
+      <div class="rm-tot"><span>Total a pagar</span><span id="rmTotal">0 USD</span></div>
+      <small class="rm-hint">El pago se coordina por WhatsApp al confirmar la remesa.</small>
+    </div>
+  </section>
+
+  <button type="button" class="rm-wa" id="rmEnviar" disabled>
+    <svg class="rm-i rm-wa-i"><use href="#rm-i-wa"/></svg>Enviar remesa por WhatsApp
+  </button>
+
+  <div class="rm-mw" id="rmModal" hidden>
+    <div class="rm-modal">
+      <div class="rm-mh">
+        <b id="rmModalTit">Remesa lista</b>
+        <button type="button" class="rm-x" id="rmCerrar" aria-label="Cerrar">&#10005;</button>
+      </div>
+      <div class="rm-ok">Tu remesa qued&oacute; registrada. Env&iacute;ala por WhatsApp para confirmarla:</div>
+      <pre class="rm-msg" id="rmMsg"></pre>
+      <a class="rm-wa" id="rmWaLink" href="#" target="_blank" rel="noopener">
+        <svg class="rm-i rm-wa-i"><use href="#rm-i-wa"/></svg>Abrir WhatsApp
+      </a>
+      <button type="button" class="rm-btn" id="rmCopiar">Copiar mensaje</button>
+    </div>
+  </div>
+
+  <div class="rm-pie" id="rmPie"></div>
+  <div class="rm-toast" id="rmToast" hidden></div>
+</div>
+</div>
+</body>
+</html>

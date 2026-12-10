@@ -48,20 +48,27 @@ type
 
   TOrden = class
   public
-    Id: string;                // uuid de la venta
-    Codigo: string;            // 'CF-1001'
-    Tipo: string;              // 'compra' (las remesas llegarán después)
+    Id: string;                // uuid de la venta o de la remesa
+    Codigo: string;            // 'CF-1001' | 'REM-1001'
+    Tipo: string;              // 'compra' | 'remesa'
+    Moneda: string;            // 'CUP' (compras) | 'USD' (remesas)
     Estado: string;            // 'pendiente' | 'entregada' | 'cancelada'
     Fecha: string;             // ISO
     Entrega: string;           // 'domicilio' | 'recoger'
     Beneficiario: string;      // "Elena Gómez (Mamá)"
-     BenNombre: string;         // "Elena Gómez" (sin parentesco, para los mensajes)
+    BenNombre: string;         // "Elena Gómez" (sin parentesco, para los mensajes)
     Telefono: string;
     Municipio: string;
     Direccion: string;
-    Total: Double;
+    Total: Double;             // en Moneda
     Motivo: string;            // motivo de la cancelación
     Items: array of TOrdenItem;
+    // solo remesas
+    Modo: string;              // 'usd' | 'mn'
+    MontoUsd: Double;
+    Recibe: Double;            // USD o CUP según Modo
+    Tasa: Double;
+    Pct: Double;
   end;
 
   TResultadoOrdenes = class
@@ -257,7 +264,7 @@ begin
   Result.Ok := True;
 end;
 
-// Pedidos web del cliente (función mis_ordenes), del más nuevo al más viejo.
+// Pedidos web y remesas del cliente (función mis_ordenes), del más nuevo al más viejo.
 // Va por GET para que quede la copia y se vean sin conexión.
 class function TTiendaService.CargarOrdenes: TResultadoOrdenes;
 var
@@ -288,14 +295,22 @@ begin
     Od := TOrden.Create;
     Od.Id := TextoJS(O['id']);
     Od.Codigo := TextoJS(O['codigo']);
-    Od.Tipo := 'compra';
+    Od.Tipo := TextoJS(O['tipo']);
+    if Od.Tipo = '' then Od.Tipo := 'compra';          // copia guardada de la versión anterior
+    Od.Moneda := TextoJS(O['moneda']);
+    if Od.Moneda = '' then Od.Moneda := 'CUP';
     Od.Estado := TextoJS(O['estado']);
     Od.Fecha := TextoJS(O['fecha']);
     Od.Entrega := TextoJS(O['tipo_entrega']);
     Od.Total := NumeroJS(O['total']);
     Od.Motivo := TextoJS(O['motivo']);
+    Od.Modo := TextoJS(O['modo']);
+    Od.MontoUsd := NumeroJS(O['monto_usd']);
+    Od.Recibe := NumeroJS(O['recibe']);
+    Od.Tasa := NumeroJS(O['tasa']);
+    Od.Pct := NumeroJS(O['pct']);
 
-    // copia del beneficiario guardada en el pedido
+    // copia del beneficiario guardada en el pedido o la remesa
     if not (isNull(O['destinatario']) or isUndefined(O['destinatario'])) then
     begin
       D := TJSObject(O['destinatario']);

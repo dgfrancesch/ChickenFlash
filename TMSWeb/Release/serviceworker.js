@@ -37,6 +37,7 @@ var CACHED_URLS = [
   "Css/Inventario.css",
   "Css/misordenes.css",
   "Css/registro.css",
+  "Css/remesas.css",
   "Css/reportes.css",
   "Css/secciones.css",
   "Css/tasas.css",
@@ -66,6 +67,7 @@ var CACHED_URLS = [
   "Source/Presentation/Store/fFinalizarCompra.html",
   "Source/Presentation/Store/fMisOrdenes.html",
   "Source/Presentation/Store/fRegistro.html",
+  "Source/Presentation/Store/fRemesas.html",
   "styles.css"
 ];
 

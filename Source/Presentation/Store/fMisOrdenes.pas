@@ -1,8 +1,8 @@
 unit fMisOrdenes;
 
 // Mis órdenes del cliente (ruta #/ordenes). HTML: fMisOrdenes.html. Estilos: tienda.css (prefijo mo-).
-// Lee los pedidos web con la función mis_ordenes (uTiendaService.CargarOrdenes).
-// El cliente NO cancela: en un pedido pendiente se le ofrece escribir al WhatsApp del mercado
+// Lee pedidos web y remesas con la función mis_ordenes (uTiendaService.CargarOrdenes).
+// El cliente NO cancela: en una orden pendiente se le ofrece escribir al WhatsApp del mercado
 // (número en data-wa de #moRoot) con el mensaje ya escrito.
 // No usa componentes del diseñador: todo se toma del HTML por su id.
 
@@ -18,7 +18,7 @@ type
   private
     FOrdenes: array of TOrden;
     FFiltro: string;                    // 'all' | 'compra' | 'remesa'
-    FDetId: string;                     // pedido abierto en el detalle
+    FDetId: string;                     // orden abierta en el detalle
     [async]
     procedure Cargar;
     procedure PedirCancelacion;
@@ -91,11 +91,40 @@ begin
   if E = 'recoger' then Result := 'Recoger en mercado' else Result := 'Envío a domicilio';
 end;
 
-// "2 lb Muslos de pollo, 1 u Aceite vegetal +2 más · Envío a domicilio"
+// Total en su moneda: compras en CUP, remesas en USD
+function Importe(O: TOrden): string;
+begin
+  if O.Moneda = 'USD' then
+    Result := Numero(O.Total, 2) + ' USD'
+  else
+    Result := Miles(O.Total) + ' CUP';
+end;
+
+// Lo que recibe el beneficiario de una remesa
+function RecibeTexto(O: TOrden): string;
+begin
+  if O.Modo = 'mn' then
+    Result := Miles(O.Recibe) + ' CUP'
+  else
+    Result := Numero(O.Recibe, 2) + ' USD';
+end;
+
+// Compra: "2 lb Muslos de pollo, 1 u Aceite vegetal +2 más · Envío a domicilio"
+// Remesa: "Recibe 100 USD · Entrega en USD"
 function Resumen(O: TOrden): string;
 var
   i: Integer;
 begin
+  if O.Tipo = 'remesa' then
+  begin
+    Result := 'Recibe ' + RecibeTexto(O);
+    if O.Modo = 'mn' then
+      Result := Result + ' · Entrega en MN'
+    else
+      Result := Result + ' · Entrega en USD';
+    Exit;
+  end;
+
   Result := '';
   for i := 0 to High(O.Items) do
   begin
@@ -131,6 +160,11 @@ begin
       Result = pre + ' \u00b7 ' + hora;
     }
   end;
+end;
+
+function Fila(const Etiqueta, Valor: string): string;
+begin
+  Result := '<div class="mo-it"><span>' + Esc(Etiqueta) + '</span><b>' + Esc(Valor) + '</b></div>';
 end;
 
 { ---------- eventos del HTML ---------- }
@@ -245,7 +279,7 @@ begin
     PonerTexto(Card, '.mo-benef', O.Beneficiario);
     PonerTexto(Card, '.mo-detalle', Resumen(O));
     PonerTexto(Card, '.mo-fecha', FechaCorta(O.Fecha));
-    PonerTexto(Card, '.mo-tot', Miles(O.Total) + ' CUP');
+    PonerTexto(Card, '.mo-tot', Importe(O));
     Por('moLista').appendChild(Card);
     Inc(N);
   end;
@@ -315,7 +349,10 @@ begin
   Por('moDetTel').textContent := O.Telefono;
   Mostrar(Por('moDetTelFila'), O.Telefono <> '');
 
-  Entrega := NombreEntrega(O.Entrega);
+  if O.Tipo = 'remesa' then
+    Entrega := 'Entrega a domicilio'
+  else
+    Entrega := NombreEntrega(O.Entrega);
   if (O.Entrega = 'domicilio') and (O.Direccion <> '') then
   begin
     Entrega := Entrega + ': ' + O.Direccion;
@@ -324,12 +361,22 @@ begin
   Por('moDetEntrega').textContent := Entrega;
 
   Html := '';
-  for i := 0 to High(O.Items) do
-    Html := Html + '<div class="mo-it"><span>' + Numero(O.Items[i].Cantidad, 2) + ' '
-      + Esc(O.Items[i].Unidad) + ' ' + Esc(O.Items[i].Nombre) + '</span><b>'
-      + Miles(O.Items[i].Subtotal) + ' CUP</b></div>';
+  if O.Tipo = 'remesa' then
+  begin
+    Html := Fila('Monto enviado', Numero(O.MontoUsd, 2) + ' USD');
+    if O.Modo = 'mn' then
+      Html := Html + Fila('Tasa aplicada', '1 USD = ' + Miles(O.Tasa) + ' CUP')
+    else
+      Html := Html + Fila('Tarifa', Numero(100 + O.Pct, 2) + ' por 100 (+' + Numero(O.Pct, 2) + '%)');
+    Html := Html + Fila('Beneficiario recibe', RecibeTexto(O));
+  end
+  else
+    for i := 0 to High(O.Items) do
+      Html := Html + '<div class="mo-it"><span>' + Numero(O.Items[i].Cantidad, 2) + ' '
+        + Esc(O.Items[i].Unidad) + ' ' + Esc(O.Items[i].Nombre) + '</span><b>'
+        + Miles(O.Items[i].Subtotal) + ' CUP</b></div>';
   Por('moDetItems').innerHTML := Html;
-  Por('moDetTotal').textContent := Miles(O.Total) + ' CUP';
+  Por('moDetTotal').textContent := Importe(O);
 
   Mostrar(Por('moPedirCancelar'), O.Estado = 'pendiente');
   Mostrar(Por('moNotaCancelar'), O.Estado = 'pendiente');
@@ -339,20 +386,21 @@ begin
   end;
 end;
 
-// Abre WhatsApp con el pedido ya escrito para que el mercado lo cancele
+// Abre WhatsApp con la orden ya escrita para que el mercado la cancele
 procedure TForm19.PedirCancelacion;
 var
   O: TOrden;
-  Tel, T: string;
+  Tel, T, Que: string;
 begin
   O := OrdenPorId(FDetId);
   if O = nil then Exit;
+  if O.Tipo = 'remesa' then Que := 'mi remesa' else Que := 'mi pedido';
   Tel := string(Por('moRoot').getAttribute('data-wa'));
-  T := 'Hola, quiero cancelar mi pedido *' + O.Codigo + '*.' + #10#10
+  T := 'Hola, quiero cancelar ' + Que + ' *' + O.Codigo + '*.' + #10#10
     + 'Cliente: ' + TSession.UserName + #10
-     + 'Beneficiario: ' + O.BenNombre + #10
-    + 'Fecha del pedido: ' + FechaCorta(O.Fecha) + #10
-    + 'Total: ' + Miles(O.Total) + ' CUP';
+    + 'Beneficiario: ' + O.BenNombre + #10
+    + 'Fecha: ' + FechaCorta(O.Fecha) + #10
+    + 'Total: ' + Importe(O);
   asm
     Tel = String(Tel).replace(/\D/g, '');
     window.open('https://wa.me/' + Tel + '?text=' + encodeURIComponent(T), '_blank', 'noopener');

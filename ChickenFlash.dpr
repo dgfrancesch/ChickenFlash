@@ -50,7 +50,9 @@ uses
   fCuenta in 'Source\Presentation\Store\fCuenta.pas' {Form18: TWebForm} {*.html},
   uCuentaService in 'Source\Domain\Services\uCuentaService.pas',
   fMisOrdenes in 'Source\Presentation\Store\fMisOrdenes.pas' {Form19: TWebForm} {*.html},
-  fFaq in 'Source\Presentation\Store\fFaq.pas' {Form20: TWebForm} {*.html};
+  fFaq in 'Source\Presentation\Store\fFaq.pas' {Form20: TWebForm} {*.html},
+  uRemesasService in 'Source\Domain\Services\uRemesasService.pas',
+  fRemesas in 'Source\Presentation\Store\fRemesas.pas' {Form21: TWebForm} {*.html};
 
 {$R *.res}
 
@@ -70,6 +72,7 @@ begin
   Application.CreateForm(TForm18, Form18);
   Application.CreateForm(TForm19, Form19);
   Application.CreateForm(TForm20, Form20);
+  Application.CreateForm(TForm21, Form21);
   end
     else
     begin

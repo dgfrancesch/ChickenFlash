@@ -95,8 +95,8 @@ uses
 {$R *.dfm}
 
 const
-  // rutas que ya existen; las demás muestran "Próximamente" (agrega 'remesas' cuando exista)
-  RUTAS_ACTIVAS = ',tienda,beneficiarios,cuenta,ordenes,faq,';
+  // rutas que ya existen; las demás muestran "Próximamente"
+  RUTAS_ACTIVAS = ',tienda,beneficiarios,cuenta,ordenes,faq,remesas,';
 
 { ---------- utilidades ---------- }
 
