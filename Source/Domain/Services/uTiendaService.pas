@@ -55,6 +55,7 @@ type
     Fecha: string;             // ISO
     Entrega: string;           // 'domicilio' | 'recoger'
     Beneficiario: string;      // "Elena Gómez (Mamá)"
+     BenNombre: string;         // "Elena Gómez" (sin parentesco, para los mensajes)
     Telefono: string;
     Municipio: string;
     Direccion: string;
@@ -299,6 +300,7 @@ begin
     begin
       D := TJSObject(O['destinatario']);
       Nom := TextoJS(D['nombre']);
+      Od.BenNombre := Nom;
       Par := TextoJS(D['parentesco']);
       if Par <> '' then Nom := Nom + ' (' + Par + ')';
       Od.Beneficiario := Nom;

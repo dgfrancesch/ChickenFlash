@@ -104,12 +104,12 @@ body:has(.mo-app) *:has(.mo-app){
   display:flex;justify-content:space-between;align-items:center;
   font-size:14px;color:var(--gold);font-weight:800;font-variant-numeric:tabular-nums;
 }
-.mo-app .mo-cancel{
-  height:40px;border-radius:999px;border:1px solid rgba(248,113,113,.45);
-  color:var(--red);font-size:13px;font-weight:800;
+.mo-nota{color:var(--mut);font-size:12px;text-align:center}
+.mo-app .mo-wa{
+  height:40px;border-radius:999px;background:#25d366;color:#05260f;
+  font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px;
 }
-.mo-app .mo-cancel.confirmar{background:var(--red);border-color:var(--red);color:#1f0606}
-.mo-app .mo-cancel[disabled]{opacity:.6;cursor:default}
+.mo-wa-i{width:18px;height:18px;fill:currentColor;flex:none}
 .mo-app .mo-btn-gold{
   height:40px;border-radius:999px;background:var(--gold);color:#1a1300;
   font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center;

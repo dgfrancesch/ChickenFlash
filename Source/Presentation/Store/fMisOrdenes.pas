@@ -2,7 +2,8 @@ unit fMisOrdenes;
 
 // Mis órdenes del cliente (ruta #/ordenes). HTML: fMisOrdenes.html. Estilos: tienda.css (prefijo mo-).
 // Lee los pedidos web con la función mis_ordenes (uTiendaService.CargarOrdenes).
-// Un pedido pendiente se puede cancelar (uPedidosService.Cancelar -> cancelar_pedido).
+// El cliente NO cancela: en un pedido pendiente se le ofrece escribir al WhatsApp del mercado
+// (número en data-wa de #moRoot) con el mensaje ya escrito.
 // No usa componentes del diseñador: todo se toma del HTML por su id.
 
 interface
@@ -18,17 +19,13 @@ type
     FOrdenes: array of TOrden;
     FFiltro: string;                    // 'all' | 'compra' | 'remesa'
     FDetId: string;                     // pedido abierto en el detalle
-    FConfirmar: Boolean;                // True = ya tocó "Cancelar pedido" una vez
-    FCancelando: Boolean;
     [async]
     procedure Cargar;
-    [async]
-    procedure CancelarPedido;
+    procedure PedirCancelacion;
     procedure Pintar;
     procedure Filtrar(const F: string);
     function OrdenPorId(const Id: string): TOrden;
     procedure VerDetalle(const Id: string);
-    procedure PonerBotonCancelar(Visible: Boolean);
     procedure CerrarDetalle;
   end;
 
@@ -38,7 +35,7 @@ var
 implementation
 
 uses
-  uShell, uDom, uHttp, uNavegacion, uPedidosService, uPie;
+  uShell, uSession, uDom, uNavegacion, uPie;
 
 {$R *.dfm}
 
@@ -164,8 +161,8 @@ begin
   end
   else if Ac = 'reintentar' then
     F.Cargar
-  else if Ac = 'cancelar' then
-    F.CancelarPedido
+  else if Ac = 'pedircancelar' then
+    F.PedirCancelacion
   else if Ac = 'cerrardet' then
     F.CerrarDetalle
   else if (Ac = 'fondodet') and (El = TJSElement(Event.target)) then
@@ -326,9 +323,6 @@ begin
   end;
   Por('moDetEntrega').textContent := Entrega;
 
-  Por('moDetMotivo').textContent := O.Motivo;
-  Mostrar(Por('moDetMotivoFila'), (O.Estado = 'cancelada') and (O.Motivo <> ''));
-
   Html := '';
   for i := 0 to High(O.Items) do
     Html := Html + '<div class="mo-it"><span>' + Numero(O.Items[i].Cantidad, 2) + ' '
@@ -337,77 +331,32 @@ begin
   Por('moDetItems').innerHTML := Html;
   Por('moDetTotal').textContent := Miles(O.Total) + ' CUP';
 
-  PonerBotonCancelar(O.Estado = 'pendiente');
+  Mostrar(Por('moPedirCancelar'), O.Estado = 'pendiente');
+  Mostrar(Por('moNotaCancelar'), O.Estado = 'pendiente');
   Por('moDet').removeAttribute('hidden');
   asm
     document.body.style.overflow = 'hidden';
   end;
 end;
 
-// Deja el botón "Cancelar pedido" en su estado inicial
-procedure TForm19.PonerBotonCancelar(Visible: Boolean);
+// Abre WhatsApp con el pedido ya escrito para que el mercado lo cancele
+procedure TForm19.PedirCancelacion;
 var
-  B: TJSElement;
+  O: TOrden;
+  Tel, T: string;
 begin
-  FConfirmar := False;
-  B := Por('moCancelar');
-  B.textContent := 'Cancelar pedido';
-  B.classList.remove('confirmar');
-  B.removeAttribute('disabled');
-  Mostrar(B, Visible);
-end;
-
-procedure TForm19.CancelarPedido;
-var
-  R: TResultadoPedido;
-  B: TJSElement;
-begin
-  if FCancelando or (FDetId = '') then Exit;
-  B := Por('moCancelar');
-
-  // primer toque: pide confirmación en el mismo botón
-  if not FConfirmar then
-  begin
-    FConfirmar := True;
-    B.textContent := 'Toca otra vez para cancelar';
-    B.classList.add('confirmar');
-    Exit;
+  O := OrdenPorId(FDetId);
+  if O = nil then Exit;
+  Tel := string(Por('moRoot').getAttribute('data-wa'));
+  T := 'Hola, quiero cancelar mi pedido *' + O.Codigo + '*.' + #10#10
+    + 'Cliente: ' + TSession.UserName + #10
+     + 'Beneficiario: ' + O.BenNombre + #10
+    + 'Fecha del pedido: ' + FechaCorta(O.Fecha) + #10
+    + 'Total: ' + Miles(O.Total) + ' CUP';
+  asm
+    Tel = String(Tel).replace(/\D/g, '');
+    window.open('https://wa.me/' + Tel + '?text=' + encodeURIComponent(T), '_blank', 'noopener');
   end;
-
-  if THttp.SinRedSospechada then
-  begin
-    Aviso('Necesitas internet para cancelar el pedido');
-    PonerBotonCancelar(True);
-    Exit;
-  end;
-
-  FCancelando := True;
-  B.textContent := 'Cancelando...';
-  B.setAttribute('disabled', '');
-  R := await(TResultadoPedido, TPedidosService.Cancelar(FDetId));
-  if TShell.Actual <> Self then Exit;
-  FCancelando := False;
-
-  if not R.Ok then
-  begin
-    if Pos('Sin conexión', R.Error) > 0 then
-    begin
-      Aviso('Necesitas internet para cancelar el pedido');
-      PonerBotonCancelar(True);
-    end
-    else
-    begin
-      // lo más común: el mercado ya lo procesó. Se recarga para ver el estado real.
-      Aviso('No se pudo cancelar: el pedido ya no está pendiente');
-      CerrarDetalle;
-      Cargar;
-    end;
-    Exit;
-  end;
-
-  CerrarDetalle;
-  Aviso('Pedido cancelado');
-  Cargar;
 end;
 
 procedure TForm19.CerrarDetalle;
