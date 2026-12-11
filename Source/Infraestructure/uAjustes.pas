@@ -1,6 +1,10 @@
 unit uAjustes;
 
-// Configuración de la app, guardada en localStorage ('cfajustes').
+// Configuración de la app.
+//  - Tema y moneda base: de este equipo (localStorage 'cfaj_*').
+//  - Tasas (elToque/manual), stock bajo, entregas y remesas: compartidos en la BD
+//    (tienda_ajustes). uAjustesService los baja y los deja aquí con DesdeBD; los getters
+//    leen esta copia, así funcionan al instante y sin conexión.
 // No usa el prefijo "cf:", así que no se borra al cerrar sesión.
 
 interface
@@ -23,11 +27,21 @@ type
     class procedure PonerTasaManual(const Mon: string; V: Double);
     class function MonedaBase: string;                 // moneda marcada por defecto en el conversor
     class procedure PonerMonedaBase(const V: string);
-        class procedure Restablecer;                       // borra todos los ajustes: todo vuelve a lo de fábrica
+    class procedure Restablecer;                       // borra todos los ajustes locales
 
     class function LimiteStock: Integer;
     class procedure PonerLimiteStock(V: Integer);
     class function StockBajo(Stock: Double): Boolean;
+
+    // tienda y remesas (copia de la BD)
+    class function EntregaDomicilio: Boolean;
+    class function EntregaRecoger: Boolean;
+    class function RemesaUsd: Boolean;
+    class function RemesaMn: Boolean;
+    class function RemesaPct: Double;
+
+    // claves de tienda_ajustes -> copia local
+    class procedure DesdeBD(Mapa: TJSObject);
   end;
 
 implementation
@@ -132,7 +146,7 @@ end;
 
 class function TAjustes.LimiteStock: Integer;
 begin
-  Result := Trunc(AFloat(Leer('stock', '8'), 8));
+  Result := Trunc(AFloat(Leer('stock', '5'), 5));
 end;
 
 class procedure TAjustes.PonerLimiteStock(V: Integer);
@@ -143,6 +157,62 @@ end;
 class function TAjustes.StockBajo(Stock: Double): Boolean;
 begin
   Result := Stock <= LimiteStock;
+end;
+
+class function TAjustes.EntregaDomicilio: Boolean;
+begin
+  Result := Leer('dom', '1') = '1';
+end;
+
+class function TAjustes.EntregaRecoger: Boolean;
+begin
+  Result := Leer('rec', '1') = '1';
+end;
+
+class function TAjustes.RemesaUsd: Boolean;
+begin
+  Result := Leer('rem_usd', '1') = '1';
+end;
+
+class function TAjustes.RemesaMn: Boolean;
+begin
+  Result := Leer('rem_mn', '1') = '1';
+end;
+
+class function TAjustes.RemesaPct: Double;
+begin
+  Result := AFloat(Leer('rem_pct', '10'), 10);
+end;
+
+class procedure TAjustes.DesdeBD(Mapa: TJSObject);
+
+  procedure Bool(const ClaveBD, ClaveLocal: string);
+  begin
+    if not isUndefined(Mapa[ClaveBD]) then
+      if string(Mapa[ClaveBD]) = 'true' then Escribir(ClaveLocal, '1') else Escribir(ClaveLocal, '0');
+  end;
+
+  procedure Txt(const ClaveBD, ClaveLocal: string);
+  begin
+    if not isUndefined(Mapa[ClaveBD]) then
+      Escribir(ClaveLocal, string(Mapa[ClaveBD]));
+  end;
+
+begin
+  if not isUndefined(Mapa['tasa_modo']) then
+    if string(Mapa['tasa_modo']) = 'manual' then Escribir('toque', '0') else Escribir('toque', '1');
+  Txt('tasa_usd_manual', 'tasa_usd');
+  Txt('tasa_eur_manual', 'tasa_eur');
+  Txt('tasa_mlc_manual', 'tasa_mlc');
+  Bool('tasa_usd_activa', 'act_usd');
+  Bool('tasa_eur_activa', 'act_eur');
+  Bool('tasa_mlc_activa', 'act_mlc');
+  Txt('stock_bajo', 'stock');
+  Bool('entrega_domicilio', 'dom');
+  Bool('entrega_recoger', 'rec');
+  Bool('remesa_usd', 'rem_usd');
+  Bool('remesa_mn', 'rem_mn');
+  Txt('remesa_pct', 'rem_pct');
 end;
 
 class procedure TAjustes.Restablecer;
@@ -159,6 +229,5 @@ begin
   end;
   document.documentElement.setAttribute('data-theme', 'dark');   // tema por defecto
 end;
-
 
 end.

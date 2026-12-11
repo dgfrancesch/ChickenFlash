@@ -54,7 +54,8 @@ uses
   uRemesasService in 'Source\Domain\Services\uRemesasService.pas',
   fRemesas in 'Source\Presentation\Store\fRemesas.pas' {Form21: TWebForm} {*.html},
   fAdminPedidos in 'Source\Presentation\fAdminPedidos.pas' {Form22: TWebForm} {*.html},
-  uAdminPedidosService in 'Source\Domain\Services\uAdminPedidosService.pas';
+  uAdminPedidosService in 'Source\Domain\Services\uAdminPedidosService.pas',
+  uAjustesService in 'Source\Domain\Services\uAjustesService.pas';
 
 {$R *.res}
 

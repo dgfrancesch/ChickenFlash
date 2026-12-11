@@ -40,7 +40,7 @@ type
 implementation
 
 uses
-  uConfig, uAjustes;
+ uConfig, uAjustes, uAjustesService;
 
 const
   FUNCION_TASAS = '/functions/v1/super-task';
@@ -193,7 +193,9 @@ class function TTasas.Consultar: TTasasCup;
 var
   Res, Dato: TJSObject;
   Estado: Integer;
+  Ok: Boolean;
 begin
+  Ok := await(Boolean, TAjustesService.Cargar);   // modo elToque/manual y tasas manuales desde la BD
 
   Res := await(TJSObject, TasasFetch(SB_URL + FUNCION_TASAS, SB_KEY, MS_CONSULTA));
   Estado := Integer(Res['status']);

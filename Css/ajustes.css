@@ -121,3 +121,42 @@
 @media (min-width:1400px){
   .aj-app{max-width:1100px}
 }
+
+/* ===== Ajustes: pestañas y panel Tienda ===== */
+.aj-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px;border-radius:14px;
+  border:1px solid rgba(127,140,160,.35);background:rgba(127,140,160,.08)}
+.aj-tabs button{padding:9px 8px;border-radius:10px;font-size:13px;font-weight:700;color:inherit;opacity:.8}
+.aj-tabs button.on{background:#eab308;color:#1a1300;font-weight:800;opacity:1}
+.aj-panel{display:flex;flex-direction:column;gap:14px}
+.aj-panel[hidden]{display:none!important}
+
+.aj-swrow,.aj-pct{border:1px solid rgba(127,140,160,.35);background:rgba(127,140,160,.07);border-radius:14px;
+  padding:12px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.aj-swtxt{flex:1;min-width:0}
+.aj-swtxt b{display:block;font-size:14px}
+.aj-swtxt small{display:block;font-size:12px;opacity:.7;margin-top:2px}
+.aj-swtxt small.aj-gold{color:#eab308;opacity:1;font-weight:700;font-variant-numeric:tabular-nums}
+.aj-st{display:inline-block;margin-top:4px;font-size:11px;font-weight:700}
+.aj-st.on{color:#22c55e}
+.aj-st.off{color:#f97316}
+
+.aj-sw{width:48px;height:28px;border-radius:999px;border:1.5px solid rgba(127,140,160,.5);background:rgba(127,140,160,.15);
+  position:relative;flex:none;transition:background .15s,border-color .15s}
+.aj-sw::after{content:"";position:absolute;top:3px;left:3px;width:19px;height:19px;border-radius:50%;background:#cbd5e1;
+  transition:transform .15s,background .15s}
+.aj-sw.on{background:#eab308;border-color:#eab308}
+.aj-sw.on::after{transform:translateX(20px);background:#1a1300}
+
+.aj-warn{padding:9px 12px;border-radius:12px;font-size:12px;font-weight:600;
+  background:rgba(251,146,60,.14);border:1px solid rgba(251,146,60,.45);color:#f97316}
+
+.aj-pctctl{display:flex;align-items:center;gap:6px;flex:none}
+.aj-pctinp{display:flex;align-items:center;gap:4px;border:1.5px solid rgba(127,140,160,.5);border-radius:10px;
+  padding:0 9px;height:36px;width:80px}
+.aj-pctinp:focus-within{border-color:#eab308}
+.aj-pctinp input{width:100%;min-width:0;background:transparent;border:0;outline:0;font-size:14px;font-weight:800;
+  text-align:right;color:inherit;-moz-appearance:textfield}
+.aj-pctinp input::-webkit-inner-spin-button,.aj-pctinp input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.aj-pctinp span{font-size:12px;font-weight:800;opacity:.7}
+.aj-save{height:36px;padding:0 12px;border-radius:10px;background:#eab308;color:#1a1300;font-size:12px;font-weight:800;flex:none}
+@media (prefers-reduced-motion:reduce){.aj-sw,.aj-sw::after{transition:none}}

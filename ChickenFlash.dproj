@@ -246,6 +246,7 @@
             <DesignClass>TWebForm</DesignClass>
         </DCCReference>
         <DCCReference Include="Source\Domain\Services\uAdminPedidosService.pas"/>
+        <DCCReference Include="Source\Domain\Services\uAjustesService.pas"/>
         <None Include="index.html"/>
         <None Include="Manifest.json"/>
         <None Include="serviceworker.js"/>

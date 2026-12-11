@@ -158,8 +158,7 @@ begin
     document.body.classList.add('tc-body');
   end;
   PonerPie('bnPie');
-  Por('bnGuardar').addEventListener('click', @AlClicBen);
-  Por('bnAtras').addEventListener('click', @AlClicBen);
+  // bnGuardar y bnAtras ya tienen OnClick en el DFM: no añadir listener aquí
   Por('bnLista').addEventListener('click', @AlClicBen);
   if TNavegacion.RutaActual <> 'beneficiarios' then
     TNavegacion.IrARuta('beneficiarios', True);

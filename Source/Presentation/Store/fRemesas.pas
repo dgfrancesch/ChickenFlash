@@ -217,7 +217,7 @@ procedure TForm21.PonerTasa(T: TTasasCup);
 begin
   if T.EfUsd <> FTasa then FIdRemesa := '';
   FTasa := T.EfUsd;
-  FTasaReal := T.Origen <> 'ejemplo';
+  FTasaReal := T.ManUsd or (T.Origen <> 'ejemplo');
   if FTasaReal then
     Fc('rmTasaPill').textContent := '1 USD = ' + Miles(FTasa) + ' CUP'
   else
