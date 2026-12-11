@@ -63,6 +63,8 @@ begin
     Result := 'Elige un beneficiario válido.'
   else if Pos('no autorizado', M) > 0 then
     Result := 'Tu cuenta no puede hacer pedidos.'
+      else if Pos('tipo de entrega no disponible', M) > 0 then
+    Result := 'Ese tipo de entrega no está disponible ahora. Elige otro.'
   else
     case R.Status of
       401: Result := 'Tu sesión venció. Vuelve a iniciar sesión.';

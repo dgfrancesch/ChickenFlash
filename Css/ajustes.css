@@ -122,34 +122,45 @@
   .aj-app{max-width:1100px}
 }
 
-/* ===== Ajustes: pestañas y panel Tienda ===== */
+/* ===== Ajustes: pestañas, panel Tienda, banners y FAQ ===== */
+/* en PC .aj-app es una rejilla: pestañas y paneles ocupan todo el ancho */
+.aj-app > .aj-tabs,.aj-app > .aj-panel{grid-column:1 / -1}
 .aj-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px;border-radius:14px;
   border:1px solid rgba(127,140,160,.35);background:rgba(127,140,160,.08)}
 .aj-tabs button{padding:9px 8px;border-radius:10px;font-size:13px;font-weight:700;color:inherit;opacity:.8}
 .aj-tabs button.on{background:#eab308;color:#1a1300;font-weight:800;opacity:1}
-.aj-panel{display:flex;flex-direction:column;gap:14px}
-.aj-panel[hidden]{display:none!important}
 
+.aj-panel{display:flex;flex-direction:column;gap:14px;min-width:0}
+.aj-panel[hidden]{display:none!important}
+@media (min-width:760px){
+  .aj-panel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
+  .aj-panel > .aj-out{grid-column:1 / -1}
+}
+
+/* cabecera de sección con botón */
+.aj-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.aj-add{height:30px;padding:0 12px;border-radius:999px;background:#eab308;color:#1a1300;font-size:12px;font-weight:800;flex:none}
+
+/* interruptores */
 .aj-swrow,.aj-pct{border:1px solid rgba(127,140,160,.35);background:rgba(127,140,160,.07);border-radius:14px;
   padding:12px;display:flex;align-items:center;justify-content:space-between;gap:12px}
 .aj-swtxt{flex:1;min-width:0}
 .aj-swtxt b{display:block;font-size:14px}
 .aj-swtxt small{display:block;font-size:12px;opacity:.7;margin-top:2px}
-.aj-swtxt small.aj-gold{color:#eab308;opacity:1;font-weight:700;font-variant-numeric:tabular-nums}
+.aj-swtxt small.aj-gold-txt{color:#ca8a04;opacity:1;font-weight:700;font-variant-numeric:tabular-nums}
 .aj-st{display:inline-block;margin-top:4px;font-size:11px;font-weight:700}
 .aj-st.on{color:#22c55e}
 .aj-st.off{color:#f97316}
-
 .aj-sw{width:48px;height:28px;border-radius:999px;border:1.5px solid rgba(127,140,160,.5);background:rgba(127,140,160,.15);
   position:relative;flex:none;transition:background .15s,border-color .15s}
 .aj-sw::after{content:"";position:absolute;top:3px;left:3px;width:19px;height:19px;border-radius:50%;background:#cbd5e1;
   transition:transform .15s,background .15s}
 .aj-sw.on{background:#eab308;border-color:#eab308}
 .aj-sw.on::after{transform:translateX(20px);background:#1a1300}
-
 .aj-warn{padding:9px 12px;border-radius:12px;font-size:12px;font-weight:600;
   background:rgba(251,146,60,.14);border:1px solid rgba(251,146,60,.45);color:#f97316}
 
+/* porcentaje */
 .aj-pctctl{display:flex;align-items:center;gap:6px;flex:none}
 .aj-pctinp{display:flex;align-items:center;gap:4px;border:1.5px solid rgba(127,140,160,.5);border-radius:10px;
   padding:0 9px;height:36px;width:80px}
@@ -159,4 +170,58 @@
 .aj-pctinp input::-webkit-inner-spin-button,.aj-pctinp input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 .aj-pctinp span{font-size:12px;font-weight:800;opacity:.7}
 .aj-save{height:36px;padding:0 12px;border-radius:10px;background:#eab308;color:#1a1300;font-size:12px;font-weight:800;flex:none}
+
+/* listas de banners y preguntas (3 visibles, el resto desliza) */
+.aj-list{display:flex;flex-direction:column;gap:10px;max-height:420px;overflow-y:auto;padding-right:2px}
+.aj-card{flex:none;min-width:0;border:1px solid rgba(127,140,160,.35);background:rgba(127,140,160,.07);border-radius:14px;
+  padding:11px 12px;display:flex;flex-direction:column;gap:4px}
+.aj-card.off{border-style:dashed;opacity:.75}
+.aj-card > b{font-size:13.5px;line-height:1.25;overflow-wrap:anywhere}
+.aj-card > small{font-size:12px;opacity:.7;line-height:1.35;overflow-wrap:anywhere}
+.aj-badges{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:2px}
+.aj-pill{padding:2px 8px;border-radius:999px;font-size:10px;font-weight:800;background:rgba(234,179,8,.16);color:#ca8a04}
+.aj-pill.vis{background:rgba(34,197,94,.15);color:#16a34a}
+.aj-pill.hid,.aj-pill.ord{background:rgba(127,140,160,.16);color:inherit;opacity:.75}
+.aj-acts{display:flex;gap:8px;margin-top:6px;padding-top:8px;border-top:1px solid rgba(127,140,160,.25)}
+.aj-act{flex:1;height:34px;border-radius:10px;border:1px solid rgba(127,140,160,.35);background:rgba(127,140,160,.1);
+  font-size:12px;font-weight:700;color:inherit;display:flex;align-items:center;justify-content:center;gap:5px}
+.aj-act svg.aj-i{width:15px;height:15px}
+.aj-act.mv,.aj-act.del{flex:none;width:36px}
+.aj-act.del{background:rgba(220,38,38,.14);border-color:rgba(220,38,38,.4);color:#ef4444}
+.aj-act:disabled{opacity:.35;cursor:not-allowed}
+.aj-vacio{text-align:center;opacity:.7;padding:16px 0;font-size:13px}
+.aj-hint{font-size:11px;opacity:.7;text-align:center}
+
+/* modales (el panel usa .aj-grp para tomar el fondo del tema) */
+.aj-mw{position:fixed;inset:0;z-index:60;background:rgba(5,10,20,.7);display:grid;place-items:center;padding:16px;overflow-y:auto}
+.aj-mw[hidden]{display:none!important}
+.aj-modal{width:100%;max-width:380px;margin:0}
+.aj-mhd{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.aj-mhd b{font-size:15px}
+.aj-x{font-size:18px;font-weight:700;opacity:.7;color:inherit}
+.aj-field{display:flex;flex-direction:column;gap:4px}
+.aj-field span{font-size:11px;font-weight:700;opacity:.7}
+.aj-field input,.aj-field select,.aj-field textarea{width:100%;border-radius:12px;border:1px solid rgba(127,140,160,.45);
+  background:rgba(127,140,160,.08);color:inherit;padding:0 12px;font:inherit;font-size:13px;outline:0}
+.aj-field input,.aj-field select{height:40px}
+.aj-field textarea{padding:10px 12px;min-height:90px;resize:vertical;line-height:1.4}
+.aj-field input:focus,.aj-field select:focus,.aj-field textarea:focus{border-color:#eab308}
+.aj-field select option{color:#111;background:#fff}
+.aj-gold{height:44px;border-radius:999px;background:#eab308;color:#1a1300;font-size:14px;font-weight:800}
 @media (prefers-reduced-motion:reduce){.aj-sw,.aj-sw::after{transition:none}}
+
+.aj-panel{display:flex;flex-direction:column;gap:14px;min-width:0}
+.aj-panel[hidden]{display:none!important}
+
+/* en el teléfono las columnas "desaparecen" y manda el orden aj-o1..o4 */
+.aj-col{display:contents}
+.aj-o1{order:1}.aj-o2{order:2}.aj-o3{order:3}.aj-o4{order:4}
+.aj-panel > .aj-out{order:9}
+
+/* en PC: dos columnas independientes, sin huecos */
+@media (min-width:760px){
+  .aj-panel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
+  .aj-col{display:flex;flex-direction:column;gap:18px;min-width:0}
+  .aj-o1,.aj-o2,.aj-o3,.aj-o4{order:0}
+  .aj-panel > .aj-out{grid-column:1 / -1;order:0}
+}

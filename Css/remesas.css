@@ -82,3 +82,4 @@
   color:var(--txt);padding:8px 14px;border-radius:999px;font-size:12px;font-weight:600;z-index:50;box-shadow:0 8px 24px rgba(0,0,0,.45)}
 
 @media (min-width:760px){.rm-in{max-width:560px;padding-top:16px}.rm-bens{max-height:240px}}
+.rm-modos:has(> [hidden]){grid-template-columns:1fr}

@@ -29,6 +29,7 @@ type
     procedure bnAtrasClick(Sender: TObject);
   private
     FLista: array of TBeneficiario;
+    FEditId: Integer;                          // 0 = creando, >0 = editando ese Id
     [async]
     procedure Cargar;
     [async]
@@ -37,6 +38,8 @@ type
     procedure Eliminar(Id: Integer);
     procedure Pintar;
     procedure Atras;
+    procedure Editar(Id: Integer);
+    procedure CancelarEdicion;
   end;
 
 var
@@ -64,6 +67,14 @@ begin
   end;
 end;
 
+procedure PonerValor(const Id, V: string);
+begin
+  asm
+    var e = document.getElementById(Id);
+    if (e) { e.value = V; }
+  end;
+end;
+
 procedure LimpiarCampos;
 begin
   asm
@@ -87,6 +98,18 @@ begin
   asm
     var b = document.getElementById('bnGuardar');
     if (b) { b.disabled = !Activo; }
+  end;
+end;
+
+procedure ModoEdicion(Editando: Boolean);
+begin
+  asm
+    var t = document.getElementById('bnGuardarTxt');
+    if (t) { t.textContent = Editando ? 'Guardar cambios' : 'Guardar beneficiario'; }
+    var c = document.getElementById('bnCancelar');
+    if (c) { c.hidden = !Editando; }
+    var h = document.getElementById('bnTitulo');
+    if (h) { h.textContent = Editando ? 'Editar beneficiario' : 'Añadir beneficiario'; }
   end;
 end;
 
@@ -132,6 +155,8 @@ begin
   Ac := string(El.getAttribute('data-ac'));
   if Ac = 'guardar' then F.Guardar
   else if Ac = 'atras' then F.Atras
+  else if Ac = 'editar' then F.Editar(StrToIntDef(string(El.getAttribute('data-id')), 0))
+  else if Ac = 'cancelar' then F.CancelarEdicion
   else if Ac = 'eliminar' then F.Eliminar(StrToIntDef(string(El.getAttribute('data-id')), 0));
 end;
 
@@ -151,15 +176,19 @@ begin
 end;
 
 { ---------- pantalla ---------- }
+
 procedure TForm16.WebFormCreate(Sender: TObject);
 begin
   TShell.Actual := Self;
+  FEditId := 0;
   asm
     document.body.classList.add('tc-body');
   end;
   PonerPie('bnPie');
   // bnGuardar y bnAtras ya tienen OnClick en el DFM: no añadir listener aquí
   Por('bnLista').addEventListener('click', @AlClicBen);
+  Por('bnCancelar').addEventListener('click', @AlClicBen);
+  Por('bnRoot').addEventListener('keydown', @AlTeclaBen);
   if TNavegacion.RutaActual <> 'beneficiarios' then
     TNavegacion.IrARuta('beneficiarios', True);
   Cargar;
@@ -167,9 +196,8 @@ end;
 
 procedure TForm16.Atras;
 begin
-  TNavegacion.IrARuta('tienda');
+  TNavegacion.Volver('tienda');
 end;
-
 
 procedure TForm16.Cargar;
 var
@@ -211,14 +239,49 @@ begin
     Fila.querySelector('.tc-b-s').textContent := Detalle;
     Btn := Fila.querySelector('.tc-saved-del');
     Btn.setAttribute('data-id', IntToStr(B.Id));
+    Btn := Fila.querySelector('.tc-saved-edit');
+    Btn.setAttribute('data-id', IntToStr(B.Id));
     Por('bnLista').appendChild(Fila);
   end;
+end;
+
+procedure TForm16.Editar(Id: Integer);
+var
+  i: Integer;
+  B: TBeneficiario;
+begin
+  for i := 0 to High(FLista) do
+    if FLista[i].Id = Id then
+    begin
+      B := FLista[i];
+      FEditId := Id;
+      PonerValor('bnNombre', B.Nombre);
+      PonerValor('bnParent', B.Parentesco);
+      PonerValor('bnTel', B.Telefono);
+      PonerValor('bnMun', B.Municipio);
+      PonerValor('bnCi', B.Carnet);
+      PonerValor('bnDir', B.Direccion);
+      ModoEdicion(True);
+      asm
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      end;
+      Enfocar('bnNombre');
+      Exit;
+    end;
+end;
+
+procedure TForm16.CancelarEdicion;
+begin
+  FEditId := 0;
+  LimpiarCampos;
+  ModoEdicion(False);
 end;
 
 procedure TForm16.Guardar;
 var
   B: TBeneficiario;
   R: TResultadoBen;
+  Editando: Boolean;
 begin
   B := TBeneficiario.Create;
   B.Nombre := Valor('bnNombre');
@@ -239,8 +302,14 @@ begin
     Exit;
   end;
 
+  Editando := FEditId > 0;
+  if Editando then B.Id := FEditId;
+
   BotonGuardar(False);
-  R := await(TResultadoBen, TBeneficiariosService.Crear(B));
+  if Editando then
+    R := await(TResultadoBen, TBeneficiariosService.Actualizar(B))
+  else
+    R := await(TResultadoBen, TBeneficiariosService.Crear(B));
   if TShell.Actual <> Self then Exit;
   BotonGuardar(True);
   if not R.Ok then
@@ -249,7 +318,14 @@ begin
     Exit;
   end;
   LimpiarCampos;
-  Aviso('Beneficiario guardado para compras y remesas');
+  if Editando then
+  begin
+    FEditId := 0;
+    ModoEdicion(False);
+    Aviso('Beneficiario actualizado');
+  end
+  else
+    Aviso('Beneficiario guardado para compras y remesas');
   Cargar;
 end;
 
@@ -271,6 +347,7 @@ begin
     Aviso(R.Error);
     Exit;
   end;
+  if Id = FEditId then CancelarEdicion;
   Aviso('Beneficiario eliminado');
   Cargar;
 end;

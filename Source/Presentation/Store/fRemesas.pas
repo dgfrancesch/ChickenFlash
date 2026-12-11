@@ -19,6 +19,8 @@ type
     FBens: array of TBeneficiario;
     FBenId: Integer;
     FModo: string;              // 'usd' | 'mn'
+        FUsd: Boolean;              // entrega en USD habilitada (Ajustes)
+    FMn: Boolean;               // entrega en MN habilitada (Ajustes)
     FMonto: Double;             // USD a entregar
     FPct: Double;               // recargo de la entrega en USD
     FTasa: Double;              // CUP por USD que usa la app
@@ -55,7 +57,7 @@ var
 implementation
 
 uses
-  uShell, uSession, uDom, uNavegacion, uPie;
+  uShell, uSession, uDom, uNavegacion, uPie, uAjustes, uAjustesService;
 
 {$R *.dfm}
 
@@ -170,7 +172,9 @@ procedure TForm21.WebFormCreate(Sender: TObject);
 begin
   TShell.Actual := Self;
   FModo := 'usd';
-  FPct := PCT_DEFECTO;
+    FPct := TAjustes.RemesaPct;         // copia local; CargarPct la actualiza desde la BD
+  FUsd := TAjustes.RemesaUsd;
+  FMn := TAjustes.RemesaMn;
   FBenId := 0;
   FIdRemesa := '';
   FEnviando := False;
@@ -201,16 +205,85 @@ begin
   PonerTasa(T);
 end;
 
+// Porcentaje y monedas habilitadas, desde tienda_ajustes
 procedure TForm21.CargarPct;
 var
-  R: TResultadoPct;
+  Ok: Boolean;
 begin
-  R := await(TResultadoPct, TRemesasService.CargarPct);
+  Ok := await(Boolean, TAjustesService.Cargar);
   if TShell.Actual <> Self then Exit;
-  if R.Pct <> FPct then FIdRemesa := '';
-  FPct := R.Pct;
+  if TAjustes.RemesaPct <> FPct then FIdRemesa := '';
+  FPct := TAjustes.RemesaPct;
+  FUsd := TAjustes.RemesaUsd;
+  FMn := TAjustes.RemesaMn;
   PintarModo;
   PintarResumen;
+end;
+
+procedure TForm21.PintarModo;
+var
+  Lista: TJSNodeList;
+  k: Integer;
+  B: TJSElement;
+  M: string;
+  Hab: Boolean;
+begin
+  // si la moneda elegida se deshabilitó en Ajustes, se pasa a la otra
+  if not (((FModo = 'usd') and FUsd) or ((FModo = 'mn') and FMn)) then
+  begin
+    if FUsd then FModo := 'usd'
+    else if FMn then FModo := 'mn'
+    else FModo := '';
+    FIdRemesa := '';
+  end;
+
+  Lista := document.querySelectorAll('#rmModos [data-modo]');
+  for k := 0 to Lista.length - 1 do
+  begin
+    B := TJSElement(Lista.item(k));
+    M := string(B.getAttribute('data-modo'));
+    Hab := ((M = 'usd') and FUsd) or ((M = 'mn') and FMn);
+    if Hab then B.removeAttribute('hidden') else B.setAttribute('hidden', '');
+    PonerClase(B, 'on', M = FModo);
+  end;
+  if FModo = '' then
+    Fc('rmSinModo').removeAttribute('hidden')
+  else
+    Fc('rmSinModo').setAttribute('hidden', '');
+  Fc('rmTagUsd').textContent := Numero(100 + FPct, 2) + ' por 100';
+end;
+
+procedure TForm21.PintarResumen;
+var
+  Total: Double;
+begin
+  if FModo = '' then
+  begin
+    Fc('rmRecibe').textContent := '—';
+    Fc('rmTasaInfo').textContent := 'No disponible';
+    Fc('rmTotal').textContent := '—';
+    Fc('rmEnviar').setAttribute('disabled', '');
+    Exit;
+  end;
+
+  if FModo = 'usd' then
+  begin
+    Total := R2(FMonto * (1 + FPct / 100));
+    Fc('rmRecibe').textContent := Numero(FMonto, 2) + ' USD';
+    Fc('rmTasaInfo').textContent := Numero(100 + FPct, 2) + ' por 100 USD (+' + Numero(FPct, 2) + '%)';
+  end
+  else
+  begin
+    Total := FMonto;
+    Fc('rmRecibe').textContent := Miles(FMonto * FTasa) + ' CUP';
+    Fc('rmTasaInfo').textContent := '1 USD = ' + Miles(FTasa) + ' CUP';
+  end;
+  Fc('rmTotal').textContent := Numero(Total, 2) + ' USD';
+
+  if (FMonto <= 0) or (FBenId = 0) or FEnviando then
+    Fc('rmEnviar').setAttribute('disabled', '')
+  else
+    Fc('rmEnviar').removeAttribute('disabled');
 end;
 
 procedure TForm21.PonerTasa(T: TTasasCup);
@@ -328,21 +401,6 @@ begin
     Fc('rmBenHint').setAttribute('hidden', '');
 end;
 
-procedure TForm21.PintarModo;
-var
-  Lista: TJSNodeList;
-  k: Integer;
-  B: TJSElement;
-begin
-  Lista := document.querySelectorAll('#rmModos [data-modo]');
-  for k := 0 to Lista.length - 1 do
-  begin
-    B := TJSElement(Lista.item(k));
-    PonerClase(B, 'on', string(B.getAttribute('data-modo')) = FModo);
-  end;
-  Fc('rmTagUsd').textContent := Numero(100 + FPct, 2) + ' por 100';
-end;
-
 procedure TForm21.MarcarPresets;
 var
   Lista: TJSNodeList;
@@ -355,30 +413,6 @@ begin
     B := TJSElement(Lista.item(k));
     PonerClase(B, 'on', StrToIntDef(string(B.getAttribute('data-amt')), 0) = FMonto);
   end;
-end;
-
-procedure TForm21.PintarResumen;
-var
-  Total: Double;
-begin
-  if FModo = 'usd' then
-  begin
-    Total := R2(FMonto * (1 + FPct / 100));
-    Fc('rmRecibe').textContent := Numero(FMonto, 2) + ' USD';
-    Fc('rmTasaInfo').textContent := Numero(100 + FPct, 2) + ' por 100 USD (+' + Numero(FPct, 2) + '%)';
-  end
-  else
-  begin
-    Total := FMonto;
-    Fc('rmRecibe').textContent := Miles(FMonto * FTasa) + ' CUP';
-    Fc('rmTasaInfo').textContent := '1 USD = ' + Miles(FTasa) + ' CUP';
-  end;
-  Fc('rmTotal').textContent := Numero(Total, 2) + ' USD';
-
-  if (FMonto <= 0) or (FBenId = 0) or FEnviando then
-    Fc('rmEnviar').setAttribute('disabled', '')
-  else
-    Fc('rmEnviar').removeAttribute('disabled');
 end;
 
 { ---------- acciones ---------- }
@@ -473,7 +507,7 @@ var
   R: TResultadoRemesa;
   Tasa: Double;
 begin
-  if FEnviando or (FMonto <= 0) or (FBenId = 0) then Exit;
+    if FEnviando or (FModo = '') or (FMonto <= 0) or (FBenId = 0) then Exit;
   if (FModo = 'mn') and not FTasaReal then
   begin
     Aviso('No hay tasa del día. Conéctate a internet e intenta de nuevo.');

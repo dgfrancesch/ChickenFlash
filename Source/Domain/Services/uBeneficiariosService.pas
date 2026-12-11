@@ -41,6 +41,8 @@ type
     class function Crear(B: TBeneficiario): TResultadoBen;
     [async]
     class function Eliminar(Id: Integer): TResultadoBen;
+    [async]
+class function Actualizar(B: TBeneficiario): TResultadoBen;
   end;
 
 implementation
@@ -138,6 +140,31 @@ begin
   begin
     Result.Ok := False;
     Result.Error := 'No se pudo eliminar este beneficiario.';
+  end;
+end;
+
+class function TBeneficiariosService.Actualizar(B: TBeneficiario): TResultadoBen;
+var
+  O: TJSObject;
+  R: TApiResponse;
+begin
+  Result := TResultadoBen.Create;
+  O := TJSObject.new;
+  O['nombre'] := Trim(B.Nombre);
+  if Trim(B.Parentesco) <> '' then O['parentesco'] := Trim(B.Parentesco) else O['parentesco'] := null;
+  O['telefono'] := Trim(B.Telefono);
+  O['municipio'] := Trim(B.Municipio);
+  if Trim(B.Carnet) <> '' then O['carnet'] := Trim(B.Carnet) else O['carnet'] := null;
+  O['direccion'] := Trim(B.Direccion);
+  R := await(TApiResponse, THttp.Send('PATCH', '/rest/v1/beneficiarios?id=eq.' + IntToStr(B.Id),
+    TJSJSON.stringify(O), TSession.Token));
+  Result.Ok := R.Ok;
+  if not R.Ok then
+    Result.Error := MsgError(R)
+  else if Trim(R.Body) = '[]' then
+  begin
+    Result.Ok := False;
+    Result.Error := 'No se pudo actualizar este beneficiario.';
   end;
 end;
 

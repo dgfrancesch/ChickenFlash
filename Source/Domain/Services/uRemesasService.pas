@@ -82,6 +82,8 @@ begin
     Result := 'Elige un beneficiario válido.'
   else if Pos('no autorizado', M) > 0 then
     Result := 'Tu cuenta no puede enviar remesas.'
+      else if Pos('modalidad no disponible', M) > 0 then
+    Result := 'Esa forma de entrega no está disponible ahora.'
   else
     case R.Status of
       401: Result := 'Tu sesión venció. Vuelve a iniciar sesión.';

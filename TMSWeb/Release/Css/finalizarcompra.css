@@ -174,3 +174,6 @@ html:has(.fc),html:has(.fc) body,body.tc-body,html:has(body.tc-body){background:
   .fc-modal{max-width:440px}
 }
 @media (prefers-reduced-motion:reduce){.fc-ben,.fc-db{transition:none}}
+
+.fc-dg > [hidden]{display:none!important}
+.fc-dg:has(> [hidden]){grid-template-columns:1fr}

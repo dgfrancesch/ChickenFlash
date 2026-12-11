@@ -20,3 +20,9 @@
 .tc-saved-del{width:32px;height:32px;border-radius:10px;background:rgba(185,28,28,.22);color:#fecaca;display:grid;place-items:center;flex:none}
 .tc-saved-del svg.tc-i{width:15px;height:15px}
 @media (max-width:380px){.tc-row2{grid-template-columns:1fr}}
+
+.tc-saved-act{display:flex;gap:6px;align-items:center;flex:none}
+.tc-saved-edit{width:32px;height:32px;border-radius:10px;background:rgba(250,204,21,.16);color:var(--gold);display:grid;place-items:center;flex:none}
+.tc-saved-edit svg.tc-i{width:15px;height:15px}
+.tc-btn-cancel{width:100%;height:42px;border-radius:999px;background:var(--card2);border:1px solid var(--line);color:var(--txt);font-size:13px;font-weight:700}
+.tc-btn-cancel[hidden]{display:none}e; }

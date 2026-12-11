@@ -176,10 +176,11 @@ begin
 end;
 
 // Vuelve a la tienda (solo si todavía estamos en esta pantalla)
+// Vuelve a la pantalla anterior (solo si todavía estamos en esta pantalla)
 procedure VolverTienda;
 begin
   if TShell.Actual is TForm18 then
-    TNavegacion.IrARuta('tienda');
+    TNavegacion.Volver('tienda');
 end;
 
 { ---------- eventos del HTML (se crean por código) ---------- }
@@ -274,7 +275,7 @@ end;
 
 procedure TForm18.Atras;
 begin
-  TNavegacion.IrARuta('tienda');
+  TNavegacion.Volver('tienda');
 end;
 
 procedure TForm18.AlternarClave;

@@ -21,6 +21,7 @@ type
     class procedure IniciarTienda;                  // escucha #/ruta sin la barra del admin
     class procedure IrACliente(AClase: TWebFormClass);   // abre una pantalla del cliente sin la barra del admin
     class procedure IrATienda;                      // abre fDashboardCliente (TForm15)
+     class procedure Volver(const ARutaDefecto: string = 'tienda');  // atrás real (igual que Pedidos)
   end;
 
 implementation
@@ -206,4 +207,16 @@ begin
   IrACliente(TForm15);
 end;
 
+// Vuelve a la pantalla anterior (igual que el botón atrás de Pedidos).
+// Si no hay pantalla anterior (pestaña nueva), va a ARutaDefecto.
+class procedure TNavegacion.Volver(const ARutaDefecto: string);
+var
+  Ruta: string;
+begin
+  Ruta := ARutaDefecto;
+  asm
+    if (window.history.length > 1) { window.history.back(); }
+    else { window.location.hash = '/' + Ruta; }
+  end;
+end;
 end.

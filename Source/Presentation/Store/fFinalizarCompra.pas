@@ -22,10 +22,15 @@ type
     FBens: array of TBeneficiario;
     FBenId: Integer;
     FEntrega: string;              // 'domicilio' | 'recoger'
+        FDom: Boolean;                 // envío a domicilio habilitado (Ajustes)
+    FRec: Boolean;                 // recoger en mercado habilitado (Ajustes)
+
     FIdPedido: string;             // uuid del intento actual (reenviar no duplica)
     FEnviando: Boolean;
     FWaUrl: string;
     FWaTexto: string;
+     [async]
+    procedure CargarAjustes;
     [async]
     procedure CargarBeneficiarios;
     [async]
@@ -55,7 +60,7 @@ var
 implementation
 
 uses
-  uShell, uSession, uDom, uNavegacion, uPedidosService, uPie;
+  uShell, uSession, uDom, uNavegacion, uPedidosService, uPie, uAjustes, uAjustesService;
 
 {$R *.dfm}
 
@@ -189,6 +194,8 @@ procedure TForm17.WebFormCreate(Sender: TObject);
 begin
   TShell.Actual := Self;
   FEntrega := 'domicilio';
+  FDom := TAjustes.EntregaDomicilio;     // copia local; luego se actualiza desde la BD
+  FRec := TAjustes.EntregaRecoger;
   FBenId := 0;
   FIdPedido := '';
   FEnviando := False;
@@ -203,6 +210,19 @@ begin
   PintarEntrega;
   PintarTotales;
   CargarBeneficiarios;
+  CargarAjustes;
+end;
+
+procedure TForm17.CargarAjustes;
+var
+  Ok: Boolean;
+begin
+  Ok := await(Boolean, TAjustesService.Cargar);
+  if TShell.Actual <> Self then Exit;
+  FDom := TAjustes.EntregaDomicilio;
+  FRec := TAjustes.EntregaRecoger;
+  PintarEntrega;
+  PintarTotales;
 end;
 
 procedure TForm17.LeerCarrito;
@@ -412,15 +432,31 @@ var
   i: Integer;
   B: TJSElement;
   Ben: TBeneficiario;
+  Tipo: string;
+  Hab: Boolean;
 begin
+  // si la opción elegida se deshabilitó en Ajustes, se pasa a la otra
+  if not (((FEntrega = 'domicilio') and FDom) or ((FEntrega = 'recoger') and FRec)) then
+  begin
+    if FDom then FEntrega := 'domicilio'
+    else if FRec then FEntrega := 'recoger'
+    else FEntrega := '';
+    FIdPedido := '';
+  end;
+
   Botones := Fc('fcDeliv').querySelectorAll('button');
   for i := 0 to Botones.length - 1 do
   begin
     B := TJSElement(Botones.item(i));
-    PonerClase(B, 'on', string(B.getAttribute('data-deliv')) = FEntrega);
+    Tipo := string(B.getAttribute('data-deliv'));
+    Hab := ((Tipo = 'domicilio') and FDom) or ((Tipo = 'recoger') and FRec);
+    if Hab then B.removeAttribute('hidden') else B.setAttribute('hidden', '');
+    PonerClase(B, 'on', Tipo = FEntrega);
   end;
 
-  if FEntrega = 'domicilio' then
+  if FEntrega = '' then
+    Fc('fcNota').innerHTML := 'Por ahora no hay tipos de entrega disponibles. Escríbenos por WhatsApp.'
+  else if FEntrega = 'domicilio' then
   begin
     Ben := BeneficiarioActual;
     if Ben <> nil then
@@ -447,7 +483,7 @@ begin
     Fc('fcCuenta').textContent := IntToStr(Length(FLineas)) + ' productos';
   Fc('fcTotal').textContent := Miles(Total) + ' CUP';
 
-  if (Length(FLineas) = 0) or (FBenId = 0) or FEnviando then
+  if (Length(FLineas) = 0) or (FBenId = 0) or (FEntrega = '') or FEnviando then
     Fc('fcEnviar').setAttribute('disabled', '')
   else
     Fc('fcEnviar').removeAttribute('disabled');
@@ -569,7 +605,7 @@ var
   It: TJSObject;
   i: Integer;
 begin
-  if FEnviando or (Length(FLineas) = 0) or (FBenId = 0) then Exit;
+    if FEnviando or (Length(FLineas) = 0) or (FBenId = 0) or (FEntrega = '') then Exit;
   FEnviando := True;
   PintarTotales;
 

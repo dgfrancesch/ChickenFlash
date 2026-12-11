@@ -184,7 +184,7 @@ begin
   Ac := string(El.getAttribute('data-ac'));
 
   if Ac = 'volver' then
-    TNavegacion.IrARuta('tienda')
+    TNavegacion.Volver('tienda')
   else if Ac = 'filtro' then
     F.Filtrar(string(El.getAttribute('data-f')))
   else if Ac = 'detalle' then

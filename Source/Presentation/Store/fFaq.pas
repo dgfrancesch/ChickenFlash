@@ -79,7 +79,7 @@ begin
   if El = nil then Exit;
   Ac := string(El.getAttribute('data-ac'));
 
-  if Ac = 'volver' then TNavegacion.IrARuta('tienda')
+  if Ac = 'volver' then TNavegacion.Volver('tienda')
   else if Ac = 'cat' then F.Filtrar(string(El.getAttribute('data-cat')))
   else if Ac = 'faq' then F.Alternar(StrToIntDef(string(El.getAttribute('data-id')), 0))
   else if Ac = 'wa' then F.AbrirWhatsApp;
