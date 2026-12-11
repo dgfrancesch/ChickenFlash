@@ -1,7 +1,7 @@
 unit fDashboardCliente;
 
 // Tienda del cliente (ruta #/tienda). HTML: fDashboardCliente.html. Estilos: tienda.css (prefijo tc-).
-// Lee las VISTAS productos_tienda / secciones_tienda y la tabla carteles (uTiendaService).
+// Lee  obtener_productos_tienda y la tabla carteles (uTiendaService).
 // El carrito vive en el equipo ('cf:tienda_cart'): sumar y quitar no toca la BD.
 
 interface

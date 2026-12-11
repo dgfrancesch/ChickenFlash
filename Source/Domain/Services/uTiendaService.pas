@@ -1,8 +1,8 @@
 unit uTiendaService;
 
-// Lecturas de la tienda del cliente. Usa las VISTAS secciones_tienda / productos_tienda
-// (sin costos), la tabla carteles y la función mis_ordenes; reutiliza los tipos de uInventarioService.
-// Las lecturas pasan por THttp.Send (GET), así que también quedan en la copia sin conexión.
+// Lecturas de la tienda del cliente. Usa la VISTA secciones_tienda, la función
+// obtener_productos_tienda (sin costos), la tabla carteles y la función mis_ordenes;
+// reutiliza los tipos de uInventarioService.
 
 interface
 
@@ -221,7 +221,7 @@ begin
   Result := TResultadoProductos.Create;
    R := await(TApiResponse, THttp.Send('GET',
     '/rest/v1/rpc/obtener_productos_tienda?select=id,seccion_id,nombre,tipo_venta,libras_por_paquete,'
-    + 'precio_cup,stock,foto_url&order=orden.asc,nombre.asc', '', TSession.Token));
+    + 'precio_cup,stock,foto_url', '', TSession.Token));
   if not R.Ok then
   begin
     Result.Error := MsgError(R);
