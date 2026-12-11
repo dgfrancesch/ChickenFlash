@@ -219,8 +219,8 @@ var
   i: Integer;
 begin
   Result := TResultadoProductos.Create;
-  R := await(TApiResponse, THttp.Send('GET',
-    '/rest/v1/productos_tienda?select=id,seccion_id,nombre,tipo_venta,libras_por_paquete,'
+   R := await(TApiResponse, THttp.Send('GET',
+    '/rest/v1/rpc/obtener_productos_tienda?select=id,seccion_id,nombre,tipo_venta,libras_por_paquete,'
     + 'precio_cup,stock,foto_url&order=orden.asc,nombre.asc', '', TSession.Token));
   if not R.Ok then
   begin
