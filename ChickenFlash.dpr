@@ -52,7 +52,9 @@ uses
   fMisOrdenes in 'Source\Presentation\Store\fMisOrdenes.pas' {Form19: TWebForm} {*.html},
   fFaq in 'Source\Presentation\Store\fFaq.pas' {Form20: TWebForm} {*.html},
   uRemesasService in 'Source\Domain\Services\uRemesasService.pas',
-  fRemesas in 'Source\Presentation\Store\fRemesas.pas' {Form21: TWebForm} {*.html};
+  fRemesas in 'Source\Presentation\Store\fRemesas.pas' {Form21: TWebForm} {*.html},
+  fAdminPedidos in 'Source\Presentation\fAdminPedidos.pas' {Form22: TWebForm} {*.html},
+  uAdminPedidosService in 'Source\Domain\Services\uAdminPedidosService.pas';
 
 {$R *.res}
 
@@ -73,6 +75,7 @@ begin
   Application.CreateForm(TForm19, Form19);
   Application.CreateForm(TForm20, Form20);
   Application.CreateForm(TForm21, Form21);
+  Application.CreateForm(TForm22, Form22);
   end
     else
     begin

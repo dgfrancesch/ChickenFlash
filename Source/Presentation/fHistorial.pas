@@ -97,7 +97,7 @@ end;
 function Ruta(const Filtro: string): string;
 begin
   asm
-    var q = '/rest/v1/ventas?select=id,fecha,total_cup,estado,nota,usuario_id,cierre_id,motivo_anulacion,' +
+   var q = '/rest/v1/ventas?select=id,codigo,fecha,total_cup,estado,nota,usuario_id,cierre_id,motivo_anulacion,' +
             'venta_items(producto_id,nombre,cantidad,subtotal_cup),' +
             'pagos(metodo,moneda,monto,monto_cup,creado_en),' +
             'deudas(estado,deudores(nombre))' +
@@ -172,7 +172,7 @@ begin
       var c = Number(i.cantidad);
       return (isNaN(c) ? "" : c + " ") + (i.nombre || "");
     };
-    var num = function (v) { return String(v.id).slice(0, 4).toUpperCase(); };
+    var num = function (v) { return String(v.codigo || String(v.id).slice(0, 4).toUpperCase()); };
     var anulada = function (v) { return String(v.estado || "").toLowerCase().indexOf("anul") >= 0; };
     var uno = function (x) { return Array.isArray(x) ? (x[0] || null) : (x || null); };
     var tipo = function (p) {

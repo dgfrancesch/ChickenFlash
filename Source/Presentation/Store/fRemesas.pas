@@ -434,6 +434,7 @@ begin
 end;
 
 // Texto que el cliente envía al WhatsApp (valores calculados por el servidor)
+// Texto que el cliente envía al WhatsApp (valores calculados por el servidor)
 procedure TForm21.ArmarMensaje(R: TResultadoRemesa);
 var
   B: TBeneficiario;
@@ -444,9 +445,8 @@ begin
     + 'Cliente: ' + TSession.UserName + #10;
   if B <> nil then
   begin
-    T := T + 'Beneficiario: ' + B.Nombre;
-    if B.Parentesco <> '' then T := T + ' (' + B.Parentesco + ')';
-    T := T + #10 + 'Teléfono: ' + B.Telefono + #10;
+    T := T + 'Beneficiario: ' + B.Nombre + #10
+      + 'Teléfono: ' + B.Telefono + #10;
     if B.Carnet <> '' then T := T + 'Carnet: ' + B.Carnet + #10;
     T := T + 'Municipio: ' + B.Municipio + #10 + 'Dirección: ' + B.Direccion + #10;
   end;

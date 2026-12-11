@@ -240,6 +240,12 @@
             <FormType>dfm</FormType>
             <DesignClass>TWebForm</DesignClass>
         </DCCReference>
+        <DCCReference Include="Source\Presentation\fAdminPedidos.pas">
+            <Form>Form22</Form>
+            <FormType>dfm</FormType>
+            <DesignClass>TWebForm</DesignClass>
+        </DCCReference>
+        <DCCReference Include="Source\Domain\Services\uAdminPedidosService.pas"/>
         <None Include="index.html"/>
         <None Include="Manifest.json"/>
         <None Include="serviceworker.js"/>
@@ -355,6 +361,7 @@
         <None Include="Css\misordenes.css"/>
         <None Include="Css\faq.css"/>
         <None Include="Css\remesas.css"/>
+        <None Include="Css\adminpedidos.css"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>
@@ -588,6 +595,12 @@
                     </Platform>
                 </DeployFile>
                 <DeployFile LocalName="Css\addProduct.css" Configuration="Release" Class="ProjectFile">
+                    <Platform Name="Win32">
+                        <RemoteDir>.\</RemoteDir>
+                        <Overwrite>true</Overwrite>
+                    </Platform>
+                </DeployFile>
+                <DeployFile LocalName="Css\adminpedidos.css" Configuration="Release" Class="ProjectFile">
                     <Platform Name="Win32">
                         <RemoteDir>.\</RemoteDir>
                         <Overwrite>true</Overwrite>

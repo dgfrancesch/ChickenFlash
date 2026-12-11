@@ -2,19 +2,21 @@ unit uHttp;
 
 // Acceso a Supabase.
 //  - Usa fetch con tiempo límite de 5 s: así se sabe rápido si hay internet de verdad.
-//  - El estado de la red es GLOBAL: en cuanto una petición o la prueba periódica (Sondear)
-//    detecta que no hay internet, la app lo marca en toda la pantalla (barra naranja, "En línea /
-//    Sin conexión" de cada pantalla, navigator.onLine) sin recargar ni cambiar de pestaña.
+//  - El estado de la red es GLOBAL (admin y cliente): en cuanto una petición o la prueba periódica
+//    (Sondear) detecta que no hay internet, la app lo marca en toda la pantalla (barra naranja,
+//    "En línea / Sin conexión" de cada pantalla, navigator.onLine) sin recargar ni cambiar de pestaña.
 //    Se hace lanzando los eventos "offline" / "online" que las pantallas ya escuchan.
-//  - Tras un fallo de red, durante 30 s no se vuelve a esperar: las lecturas salen de la copia
-//    y las escrituras pasan a la cola al instante.
+//  - Tras un fallo de red, durante 30 s no se vuelve a esperar: las peticiones fallan al instante
+//    (admin: las lecturas salen de la copia y las escrituras pasan a la cola).
 //  - La prueba (Sondear) solo se hace si hace falta: con sospecha de que no hay red, o con la
 //    app a la vista y sin ninguna otra petición en los últimos 15 s (pesa ~1 KB).
 //  - Si el token venció (401) lo renueva solo con el refresh_token y repite la petición.
-//    Si el servidor rechaza el refresh_token, se cierra la sesión y se vuelve al login
-//    (la cola de pendientes NO se borra).
-//  - Las lecturas (GET) se guardan en IndexedDB; sin conexión se sirve la última copia,
-//    ajustada con lo que sigue pendiente de enviar.
+//    Si el servidor rechaza el refresh_token:
+//      * admin: sigue trabajando sin conexión y se le pide iniciar sesión (uReLogin).
+//      * cliente: se borra la sesión y vuelve al login.
+//  - MODO SIN CONEXIÓN SOLO PARA EL ADMIN: las lecturas (GET) se guardan en IndexedDB y sin
+//    conexión se sirve la última copia, ajustada con lo que sigue pendiente de enviar.
+//    El cliente (cf:rol = 'cliente') nunca usa copia: si no hay conexión, la petición falla.
 
 interface
 
@@ -43,7 +45,9 @@ type
     [async]
     class function Send(const Method, Path, Body, Token: string): TApiResponse;
     class procedure LimpiarCache;
-    // True = se supone que no hay internet: no se espera otra vez, se usa la copia o la cola
+    // True = la sesión es de un cliente: sin modo sin conexión
+    class function EsCliente: Boolean;
+    // True = se supone que no hay internet: no se espera otra vez
     class function SinRedSospechada: Boolean;
     // True = conviene comprobar la red ahora (sospecha de que no hay, o mucho rato sin contacto)
     class function NecesitaSonda: Boolean;
@@ -111,8 +115,8 @@ begin
   end;
 end;
 
-// Fija el estado de la red para TODA la app. Si cambia, lanza "offline" u "online" para que
-// las pantallas (que ya los escuchan) actualicen su aviso al instante.
+// Fija el estado de la red para TODA la app (admin y cliente). Si cambia, lanza "offline" u
+// "online" para que las pantallas (que ya los escuchan) actualicen su aviso al instante.
 procedure MarcarRed(EnLinea: Boolean);
 begin
   asm
@@ -206,7 +210,7 @@ begin
   end;
 end;
 
-// True = el servidor ya no acepta la sesión guardada: hay que iniciar sesión otra vez
+// True = el servidor ya no acepta la sesión guardada: hay que iniciar sesión otra vez (solo admin)
 function SesionVencida: Boolean;
 begin
   asm
@@ -214,11 +218,22 @@ begin
   end;
 end;
 
-// El servidor ya no acepta la sesión (por ejemplo pasaron las 12 h). NO se cierra la app ni se
-// pierde nada: sigue trabajando como si no hubiera conexión (copia local y cola de pendientes)
-// y se le pide al usuario que inicie sesión; al hacerlo, lo pendiente se envía solo.
+// El servidor ya no acepta la sesión (por ejemplo pasaron las 12 h).
+//  - Admin: NO se cierra la app ni se pierde nada: sigue trabajando como si no hubiera conexión
+//    (copia local y cola de pendientes) y se le pide iniciar sesión (uReLogin); al hacerlo,
+//    lo pendiente se envía solo.
+//  - Cliente: se borra la sesión y se recarga la página, así el .dpr abre el login.
 procedure SesionPerdida;
 begin
+  if THttp.EsCliente then
+  begin
+    TSession.Clear;   // borra la sesión y cf:rol
+    asm
+      window.location.replace(window.location.pathname + window.location.search);
+    end;
+    Exit;
+  end;
+
   asm
     if (!window.CFSesionVencida) {
       window.CFSesionVencida = true;
@@ -228,6 +243,13 @@ begin
 end;
 
 { ---------- THttp ---------- }
+
+class function THttp.EsCliente: Boolean;
+begin
+  asm
+    Result = localStorage.getItem('cf:rol') === 'cliente';
+  end;
+end;
 
 class procedure THttp.LimpiarCache;
 var
@@ -244,14 +266,15 @@ end;
 
 class function THttp.SinRedSospechada: Boolean;
 begin
-  // con la sesión vencida se trabaja igual que sin conexión hasta que el usuario inicie sesión
+  // admin con la sesión vencida: se trabaja igual que sin conexión hasta que inicie sesión
+  // (al cliente nunca se le marca vencida: va directo al login)
   Result := SesionVencida or (not NavEnLinea) or (Ahora < FSinRedHasta);
 end;
 
 class function THttp.NecesitaSonda: Boolean;
 begin
   if SesionVencida then
-    Result := False                       // no tiene sentido probar la red: primero hay que iniciar sesión
+    Result := False                       // admin vencido: primero hay que iniciar sesión
   else
     Result := SinRedSospechada or ((Ahora - FUltimoContacto) > INTERVALO_SONDA);
 end;
@@ -365,13 +388,14 @@ begin
     else if Estado = -1 then
     begin
       SesionPerdida;
-      // la lectura sale de la copia y la escritura pasa a la cola, igual que sin conexión
+      // admin: la lectura sale de la copia y la escritura pasa a la cola, igual que sin conexión
       Result.Status := 0;
       Result.Ok := False;
     end;
   end;
 
-  if Method <> 'GET' then Exit;
+  // la copia local es solo para el admin: al cliente le llega el fallo tal cual
+  if (Method <> 'GET') or EsCliente then Exit;
 
   if Result.Ok then
     P := TOffline.GuardarCopia(Path, Result.Body)          // lectura buena: se guarda la copia

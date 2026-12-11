@@ -6,6 +6,8 @@ unit uReLogin;
 //
 // Se abre sola cuando la sesión vence, y también desde "Iniciar sesión" de la tarjeta o del
 // punto flotante de pendientes (uSync). "Más tarde" la cierra sin perder nada.
+//
+// Solo es para el admin: en la tienda del cliente (cf:rol = 'cliente') nunca se muestra.
 
 interface
 
@@ -78,6 +80,8 @@ begin
       'border-radius:12px;font-size:16px';
 
     var mostrar = function () {
+      // la tienda del cliente no usa esta ventana
+      if (localStorage.getItem('cf:rol') === 'cliente') { return; }
       if (document.getElementById('cfLogin')) { return; }
       var n = (window.CFPendientes && window.CFPendientes.pendientes) || 0;
       var o = document.createElement('div');

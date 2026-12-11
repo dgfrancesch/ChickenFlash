@@ -427,3 +427,8 @@ html[data-theme="light"] body.sh-activo{
   background:var(--surface) !important;
 }
 }
+
+.sh-nav-item{position:relative}
+.sh-dot{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;margin-left:6px;border-radius:999px;background:#22c55e;color:#04210f;font:800 11px/1 system-ui,sans-serif;vertical-align:middle}
+.sh-dot[hidden]{display:none!important}
+.sh-dot--pt{position:absolute;top:6px;left:calc(50% + 6px);min-width:10px;width:10px;height:10px;padding:0;margin:0;font-size:0;box-shadow:0 0 0 2px var(--surface,#0b1426)}

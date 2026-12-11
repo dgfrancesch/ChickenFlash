@@ -1,0 +1,68 @@
+/* ===== PEDIDOS Y REMESAS (admin) =====
+   Reutiliza TODO el CSS de Deudas: la raiz lleva class="dd" id="ap", asi que las variables --dd-*
+   y las clases dd-* (cobro, vuelto, chips, hojas) funcionan igual. Aqui solo va lo nuevo (prefijo ap-).
+   Pega este bloque al final del mismo css donde esta el de Deudas. */
+
+.ap-kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ap-kpi{background:var(--dd-card);border:1px solid var(--dd-line);border-radius:14px;padding:9px 12px;
+  display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ap-kpi small{color:var(--dd-mut);font-size:12px;font-weight:600}
+.ap-kpi b{font-size:18px;font-weight:800;font-variant-numeric:tabular-nums}
+.ap-kpi b.g{color:var(--dd-gold-txt)}
+.ap-kpi b.ok{color:var(--dd-ok)}
+
+.ap-datebar{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ap-datebar>span{font-size:12px;color:var(--dd-mut);font-weight:600}
+.ap-fecha{flex:none}
+.ap-fecha button{flex:none;padding:6px 16px}
+
+.ap-list{gap:10px}
+.ap-card{background:var(--dd-card);border:1px solid var(--dd-line);border-radius:18px;padding:13px 14px;
+  display:flex;flex-direction:column;gap:9px}
+.ap-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ap-id{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.ap-id b{font-size:14px;font-variant-numeric:tabular-nums}
+.ap-badge{padding:2px 8px;border-radius:999px;font-size:10px;font-weight:800;background:rgba(234,179,8,.16);color:var(--dd-gold-txt)}
+.ap-badge.rem{background:rgba(74,222,128,.14);color:var(--dd-ok)}
+.ap-badge.ent{background:rgba(45,212,191,.14);color:var(--dd-green)}
+.ap-time{font-size:11px;color:var(--dd-mut);flex:none}
+.ap-who{font-size:13px;line-height:1.35}
+.ap-who small{display:block;font-size:11px;color:var(--dd-mut);margin-top:2px}
+.ap-items{background:var(--dd-card2);border:1px solid var(--dd-line);border-radius:12px;padding:8px 10px;
+  font-size:12px;color:var(--dd-soft);line-height:1.45}
+.ap-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:2px}
+.ap-tot small{display:block;font-size:11px;color:var(--dd-mut)}
+.ap-tot b{font-size:16px;color:var(--dd-gold-txt);font-variant-numeric:tabular-nums}
+.ap-tot b.ok{color:var(--dd-ok)}
+.ap-acts{display:flex;align-items:center;gap:6px;flex:none}
+.ap-btn-cob,.ap-btn-ok,.ap-btn-no,.ap-yes{height:38px;padding:0 14px;border-radius:999px;font-size:13px;font-weight:800;
+  display:inline-flex;align-items:center;justify-content:center;transition:transform .1s,filter .15s}
+.ap-btn-cob{background:var(--dd-gold);color:var(--dd-on-gold)}
+.ap-btn-ok{background:#15803d;color:#fff}
+.ap-btn-no{padding:0 12px;font-size:12px;font-weight:700;background:rgba(185,28,28,.18);
+  border:1px solid rgba(248,113,113,.45);color:#f87171}
+:root[data-theme="light"] .ap-btn-no{color:#b91c1c}
+.ap-btn-cob:active,.ap-btn-ok:active,.ap-btn-no:active,.ap-yes:active{transform:scale(.96);filter:brightness(1.15)}
+.ap-conf-txt{margin:0;font-size:14px;line-height:1.45;color:var(--dd-soft)}
+.ap-motivo{width:100%;text-align:left;font:14px system-ui,sans-serif;margin-top:6px}
+.ap-yes{flex:1;background:var(--dd-red);color:#fff}
+.ap-yes.ok{background:#15803d}
+.ap-yes[disabled]{opacity:.5}
+.ap-rc-aviso{display:block;margin-top:8px;font-size:12px;color:var(--dd-warn)}
+.dd-seg button[disabled]{opacity:.45;cursor:default}
+#apChgAmt{display:block;font-size:12px;color:var(--dd-mut);text-align:center;font-variant-numeric:tabular-nums}
+
+/* escritorio */
+@media (min-width:900px){
+  #apMain{max-width:1100px;padding-top:24px;padding-left:24px;padding-right:24px;
+    display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
+  #apMain>.dd-top,#apMain>.dd-aviso,#apMain>.dd-caja,#apMain>.ap-kpis,#apMain>.ap-list{grid-column:1/-1}
+  #apMain>.dd-chips{grid-column:1;align-self:center}
+  #apMain>.ap-datebar{grid-column:2;align-self:center}
+  .ap-list{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;align-items:start}
+  #apPayView{max-width:640px;padding-top:24px}
+}
+@media (min-width:1400px){
+  #apMain{max-width:1280px}
+  .ap-list{grid-template-columns:repeat(3,1fr)}
+}

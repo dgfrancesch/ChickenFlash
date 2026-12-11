@@ -1,0 +1,172 @@
+﻿<html>
+  <head>
+  <meta charset="UTF-8">
+    <meta http-equiv="Content-type" content="text/html; charset=utf-8" />
+    <title>Pedidos y remesas Chicken Flash</title>
+    <style>
+    </style>
+  </head>
+  <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="ap-cash" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 12h.01M18 12h.01"/></symbol>
+  <symbol id="ap-bank" viewBox="0 0 24 24"><path d="M3 10l9-6 9 6M5 10v9M9.5 10v9M14.5 10v9M19 10v9M3 21h18"/></symbol>
+  <symbol id="ap-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M14.8 9.2c-.4-.9-1.4-1.4-2.8-1.4-1.6 0-2.8.8-2.8 2s1.1 1.6 2.8 2.1 2.8.9 2.8 2.1-1.2 2-2.8 2c-1.4 0-2.5-.5-2.9-1.5M12 6v1.8M12 16.2V18"/></symbol>
+  <symbol id="ap-card" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M2 10h20M6 15h4"/></symbol>
+  <symbol id="ap-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 16v-4.5M12 8h.01"/></symbol>
+  <symbol id="ap-check" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></symbol>
+  <symbol id="ap-swap" viewBox="0 0 24 24"><path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></symbol>
+</svg>
+
+<div class="dd" id="ap">
+
+ <!-- Lista de pedidos y remesas -->
+ <div class="dd-box" id="apMain">
+   <header class="dd-top">
+     <button class="dd-back" id="apBack" type="button" aria-label="Atr&aacute;s"><svg class="dd-i" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+     <div class="dd-av" id="lblInicial">J</div>
+     <div class="dd-who">
+       <b>Pedidos y remesas</b>
+       <small>Chicken Flash &middot; Por completar</small>
+     </div>
+     <span class="dd-net" id="apNet">En l&iacute;nea</span>
+   </header>
+
+   <div class="dd-aviso" id="apAviso" hidden></div>
+
+   <div class="dd-caja" id="apCaja" hidden>
+     <b>Caja cerrada &middot; Modo pendientes</b>
+     <span>Puedes cobrar pedidos: el cobro quedar&aacute; pendiente y se agregar&aacute; al abrir la caja.</span>
+     <a href="#/caja" id="apCajaLink" hidden></a>
+   </div>
+
+   <section class="ap-kpis">
+     <div class="ap-kpi"><small>Compras pendientes</small><b class="g" id="apKComp">0</b></div>
+     <div class="ap-kpi"><small>Remesas pendientes</small><b class="ok" id="apKRem">0</b></div>
+   </section>
+
+   <div class="dd-chips" id="apTipo">
+     <button class="on" data-t="all" type="button">Todos</button>
+     <button data-t="compra" type="button">Compras</button>
+     <button data-t="remesa" type="button">Remesas</button>
+   </div>
+
+   <div class="ap-datebar">
+     <span>Filtrar por fecha</span>
+     <div class="dd-chips ap-fecha" id="apFecha">
+       <button data-d="hoy" type="button">Hoy</button>
+       <button class="on" data-d="all" type="button">Todas</button>
+     </div>
+   </div>
+
+   <div class="dd-list ap-list" id="apList"></div>
+ </div>
+
+ <!-- Confirmar cancelar / completar -->
+ <div class="dd-modal" id="apConf" hidden>
+   <div class="dd-sheet" role="dialog" aria-modal="true">
+     <div class="dd-handle"></div>
+     <div class="dd-sheet-head">
+       <b id="apConfTit">Confirmar</b>
+       <button type="button" class="dd-close" id="apConfX" aria-label="Cerrar">&#10005;</button>
+     </div>
+     <p class="ap-conf-txt" id="apConfTxt"></p>
+     <div id="apConfMotBox" hidden>
+       <div class="dd-sec">Motivo (opcional)</div>
+       <input class="dd-in ap-motivo" id="apConfMot" placeholder="Ej: sin stock, el cliente lo pidi&oacute;" autocomplete="off">
+     </div>
+     <div id="apRcBox" hidden>
+       <div class="dd-sec">&iquest;Sacaste el dinero de la caja?</div>
+       <div class="dd-seg" id="apRcSeg"><button type="button" data-r="si">S&iacute;, saqu&eacute; de caja</button><button type="button" data-r="no" class="sel">No saqu&eacute;</button></div>
+       <div id="apRcAmtBox" hidden>
+         <div class="dd-sec" style="margin-top:10px">Monto retirado de caja (CUP)</div>
+         <input class="dd-in ap-motivo" id="apRcAmt" inputmode="decimal" autocomplete="off">
+       </div>
+       <small class="ap-rc-aviso" id="apRcAviso"></small>
+     </div>
+     <div class="dd-msg" id="apConfMsg"></div>
+     <div class="dd-acts">
+       <button type="button" class="dd-btn-ab" id="apConfNo">No, volver</button>
+       <button type="button" class="ap-yes" id="apConfYes">S&iacute;</button>
+     </div>
+   </div>
+ </div>
+
+ <!-- Cobrar pedido (pantalla completa, igual que abonar en Deudas) -->
+ <div class="dd-box" id="apPayView" hidden>
+   <header class="dd-top">
+     <button class="dd-back" id="apPayClose" type="button" aria-label="Volver"><svg class="dd-i" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+     <div class="dd-who"><b id="apPayTitle">Cobrar pedido</b><small id="apPayWho"></small></div>
+   </header>
+
+   <div id="apPayForm" class="dd-form">
+     <div class="dd-saldo"><small>Total a cobrar</small><b id="apPaySaldo">0 CUP</b></div>
+
+     <div class="dd-quick">
+       <button id="apAllCash" type="button"><svg class="dd-i"><use href="#ap-cash"/></svg>Todo en efectivo</button>
+       <button id="apAllTrf" type="button"><svg class="dd-i"><use href="#ap-bank"/></svg>Todo transferencia</button>
+     </div>
+
+     <div class="dd-pay">
+       <div class="dd-ic g"><svg class="dd-i"><use href="#ap-cash"/></svg></div>
+       <div class="dd-lbl"><b>Efectivo</b><small>CUP</small></div>
+       <input class="dd-in" id="apCash" inputmode="decimal" placeholder="0" autocomplete="off">
+     </div>
+
+     <div class="dd-fxbox">
+       <div class="dd-fxtop">
+         <div class="dd-ic y"><svg class="dd-i"><use href="#ap-coin"/></svg></div>
+         <div class="dd-lbl"><b>Divisa en efectivo</b><small id="apFxEq"></small></div>
+         <input class="dd-in" id="apFx" inputmode="decimal" placeholder="0" autocomplete="off">
+       </div>
+       <div class="dd-seg" id="apFxSeg"><button type="button" data-c="USD" class="sel">USD</button><button type="button" data-c="EUR">EUR</button></div>
+     </div>
+
+     <div class="dd-pay">
+       <div class="dd-ic b"><svg class="dd-i"><use href="#ap-bank"/></svg></div>
+       <div class="dd-lbl"><b>Transferencia</b><small>CUP</small></div>
+       <input class="dd-in" id="apTrf" inputmode="decimal" placeholder="0" autocomplete="off">
+     </div>
+
+     <div class="dd-pay">
+       <div class="dd-ic v"><svg class="dd-i"><use href="#ap-card"/></svg></div>
+       <div class="dd-lbl"><b>MLC</b><small id="apMlcEq"></small></div>
+       <input class="dd-in" id="apMlc" inputmode="decimal" placeholder="0" autocomplete="off">
+     </div>
+
+     <div class="dd-rate"><svg class="dd-i"><use href="#ap-info"/></svg><span id="apRates"></span></div>
+     <div class="dd-tag"><span>Efectivo <b id="apSumCash">0 CUP</b></span><span>Transferencia <b id="apSumTrf">0 CUP</b></span></div>
+
+     <div class="dd-bar"><i id="apPayFill"></i></div>
+     <div class="dd-pstat" id="apPayStat"></div>
+
+     <label class="dd-keep" id="apKeep" hidden>
+       <input type="checkbox" id="apDejar">
+       <span>El cliente me deja el vuelto <b id="apDejarAmt"></b><small>Se queda en caja como ganancia</small></span>
+     </label>
+
+     <div class="dd-chg" id="apChg" hidden>
+       <p><svg class="dd-i"><use href="#ap-swap"/></svg>El cliente pag&oacute; con divisa. &iquest;El vuelto en qu&eacute; moneda?</p>
+       <div class="dd-seg" id="apChgSeg"><button type="button" data-c="CUP" class="sel">CUP</button><button type="button" data-c="USD">USD</button><button type="button" data-c="EUR">EUR</button></div>
+       <div class="dd-brk" id="apBrk" hidden>
+         <div><span id="apChFxL">Entregas en divisa</span><input class="dd-in" id="apChFx" inputmode="decimal" placeholder="0" autocomplete="off"></div>
+         <div><span>Quilos en CUP</span><input class="dd-in" id="apChCup" inputmode="decimal" placeholder="0" autocomplete="off"></div>
+       </div>
+       <small id="apChgAmt"></small>
+     </div>
+
+     <div class="dd-msg" id="apPayMsg"></div>
+     <button class="dd-cta" id="apPayOk" type="button"><svg class="dd-i"><use href="#ap-check"/></svg><span id="apPayOkTxt">Confirmar cobro</span></button>
+   </div>
+
+   <div class="dd-done" id="apPayDone" hidden>
+     <div class="dd-ic g dd-done-ic"><svg class="dd-i"><use href="#ap-check"/></svg></div>
+     <h2 id="apDoneTit">Pedido cobrado</h2>
+     <small id="apDoneWho"></small>
+     <p id="apDoneTxt"></p>
+     <button class="dd-cta" id="apDoneBack" type="button">Volver a pedidos</button>
+   </div>
+ </div>
+
+</div>
+  </body>
+</html>

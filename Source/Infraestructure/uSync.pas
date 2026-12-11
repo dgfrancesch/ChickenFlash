@@ -1,12 +1,15 @@
 unit uSync;
 
-// Cola de operaciones que se envían al servidor SIEMPRE EN ORDEN.
+// Cola de operaciones que se envían al servidor SIEMPRE EN ORDEN. SOLO PARA EL ADMIN:
+// el cliente (cf:rol = 'cliente') no tiene cola ni avisos de pendientes; sus escrituras van
+// directo al servidor y, si no hay conexión, fallan.
 //
 //  - Escribir: lo que se guarda en la BD (venta, abrir/cerrar caja, movimientos, stock...).
 //    Si no hay nada pendiente y hay conexión, se envía directo y se devuelve la respuesta
 //    del servidor. Si no hay conexión, o hay algo pendiente delante, pasa a la cola:
 //    así un cierre de caja nunca se adelanta a las ventas que aún no se han enviado.
 //  - Latido: cada 3 s comprueba la red cuando hace falta (ver THttp.NecesitaSonda) y envía la cola.
+//    Corre también para el cliente, para que sepa si tiene conexión.
 //  - Procesar: envía la cola en orden.
 //      * Sin red, servidor ocupado o sesión vencida: queda pendiente y se reintenta.
 //      * El servidor la rechaza (ej. "la jaba ya fue vendida"): pasa a "conflicto" y se
@@ -66,6 +69,13 @@ end;
 procedure Pintar(Items: TJSArray; const Usuario: string; Hechas: Integer; Fin: Boolean);
 begin
   asm
+    // el cliente no ve avisos de pendientes ni de sesión vencida
+    if (localStorage.getItem('cf:rol') === 'cliente') {
+      var cp = document.getElementById('cfPend');
+      if (cp) { cp.remove(); }
+      return;
+    }
+
     var lista = Items || [];
     var pend = 0, conf = 0, otros = 0;
     lista.forEach(function (x) {
@@ -222,6 +232,13 @@ var
   Hay: Boolean;
   i: Integer;
 begin
+  // el cliente no tiene cola: va directo al servidor y, si falla, falla
+  if THttp.EsCliente then
+  begin
+    Result := await(TApiResponse, THttp.Send('POST', Ruta, Cuerpo, TSession.Token));
+    Exit;
+  end;
+
   // ¿hay algo pendiente delante? Entonces esto también va a la cola, para que todo se
   // aplique en el mismo orden en que se hizo.
   Hay := False;
@@ -269,6 +286,7 @@ var
   i, Pend, Conf: Integer;
   Parar, Hizo, Cambio, EsFoto: Boolean;
 begin
+  if THttp.EsCliente then Exit;   // la cola es solo del admin
   if FEnCurso then Exit;
   FEnCurso := True;
   Cambio := False;

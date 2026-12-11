@@ -40,7 +40,7 @@ end;
 function RutaHistorial(const Filtro: string): string;
 begin
   asm
-    var q = '/rest/v1/ventas?select=id,fecha,total_cup,estado,nota,usuario_id,cierre_id,motivo_anulacion,' +
+   var q = '/rest/v1/ventas?select=id,codigo,fecha,total_cup,estado,nota,usuario_id,cierre_id,motivo_anulacion,' +
             'venta_items(producto_id,nombre,cantidad,subtotal_cup),' +
             'pagos(metodo,moneda,monto,monto_cup,creado_en),' +
             'deudas(estado,deudores(nombre))' +

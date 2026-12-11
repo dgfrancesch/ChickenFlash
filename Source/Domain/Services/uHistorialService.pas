@@ -34,7 +34,7 @@ uses
 function RutaVentas(const Filtro: string): string;
 begin
   asm
-    var q = '/rest/v1/ventas?select=id,fecha,total_cup,estado,nota,usuario_id,' +
+  var q = '/rest/v1/ventas?select=id,codigo,fecha,total_cup,estado,nota,usuario_id,' +
             'venta_items(nombre,cantidad,subtotal_cup),' +
             'pagos(metodo,moneda,monto,monto_cup)' +
             '&order=fecha.desc&limit=500';
