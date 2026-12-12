@@ -285,3 +285,22 @@
 }
 /* el aviso "guardado" también por encima */
 .aj-toast{z-index:1000003}
+
+/* ===== Scroll con estilo (listas y modales de Ajustes) ===== */
+.aj,.aj *{scrollbar-width:thin;scrollbar-color:rgba(127,140,160,.6) rgba(127,140,160,.14)}
+
+/* navegadores que aún no entienden scrollbar-color */
+@supports not (scrollbar-color:auto){
+  .aj *::-webkit-scrollbar{width:10px;height:10px}
+  .aj *::-webkit-scrollbar-track{background:rgba(127,140,160,.14);border-radius:999px}
+  .aj *::-webkit-scrollbar-thumb{background:rgba(127,140,160,.6);border-radius:999px;border:2px solid transparent;background-clip:padding-box}
+  .aj *::-webkit-scrollbar-thumb:hover{background:#eab308;background-clip:padding-box}
+  .aj *::-webkit-scrollbar-button{display:none}
+}
+
+/* la lista con scroll tiene un fondo propio para que se note la zona */
+.aj-list{background:rgba(127,140,160,.06);border-radius:14px;padding:8px;margin:0 -4px}
+.aj-modal{scrollbar-gutter:stable}
+
+/* etiqueta vacía en la vista previa */
+.aj-pv-tag[hidden]{display:none}

@@ -59,6 +59,8 @@ type
     procedure GuardarCarrito;
     procedure RestaurarCarrito;
     function Ajuste(const Clave, Defecto: string): string;
+    function RemesasOff: Boolean;
+    procedure AplicarRemesas;
     function CrearTarjeta(i: Integer): TJSElement;
     procedure PonerControl(Card: TJSElement; i: Integer);
     procedure RefrescarTarjetas(Id: Integer);
@@ -275,25 +277,6 @@ begin
   end;
 end;
 
-// Aplica los colores del banner; si el fondo es claro, el texto pasa a oscuro
-procedure ColorearCartel(Hero: TJSElement; const F1, F2, Borde: string);
-begin
-  asm
-    if (Hero) {
-      if (F1 && F2) {
-        var lum = function (h) {
-          var m = /^#([0-9a-f]{6})$/i.exec(h);
-          if (!m) { return 0; }
-          var n = parseInt(m[1], 16);
-          return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
-        };
-        Hero.style.background = 'linear-gradient(135deg,' + F1 + ',' + F2 + ')';
-        Hero.classList.toggle('tc-hero--claro', (lum(F1) + lum(F2)) / 2 > 0.6);
-      }
-      if (Borde) { Hero.style.borderColor = Borde; }
-    }
-  end;
-end;
 { lista de deseos: guardada en el equipo ('cf:tienda_deseos', se borra al cerrar sesión) }
 
 function EsDeseo(Id: Integer): Boolean;
@@ -570,6 +553,7 @@ begin
   begin
     FAjustes := RC.Ajustes;
     PintarCarteles(RC);
+    AplicarRemesas;
   end;
 end;
 
@@ -774,6 +758,11 @@ begin
   if Copy(R, 1, 2) = '#/' then Delete(R, 1, 2);
   if R = '' then Exit;
   Menu(False);
+  if (R = 'remesas') and RemesasOff then
+  begin
+    Aviso('Las remesas no est' + #225 + 'n disponibles por ahora');
+    Exit;
+  end;
   if Pos(',' + R + ',', RUTAS_ACTIVAS) = 0 then
     Aviso('Próximamente')
   else
@@ -781,6 +770,25 @@ begin
 end;
 
 { ---------- carteles ---------- }
+// Aplica los colores del banner; si el fondo es claro, el texto pasa a oscuro
+procedure ColorearCartel(Hero: TJSElement; const F1, F2, Borde: string);
+begin
+  asm
+    if (Hero) {
+      if (F1 && F2) {
+        var lum = function (h) {
+          var m = /^#([0-9a-f]{6})$/i.exec(h);
+          if (!m) { return 0; }
+          var n = parseInt(m[1], 16);
+          return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+        };
+        Hero.style.background = 'linear-gradient(135deg,' + F1 + ',' + F2 + ')';
+        Hero.classList.toggle('tc-hero--claro', (lum(F1) + lum(F2)) / 2 > 0.6);
+      }
+      if (Borde) { Hero.style.borderColor = Borde; }
+    }
+  end;
+end;
 
 procedure TForm15.PintarCarteles(RC: TResultadoCarteles);
 var
@@ -800,10 +808,13 @@ begin
   for i := 0 to High(RC.Items) do
   begin
     C := RC.Items[i];
+    console.log('Cartel "' + C.Titulo + '": ' + C.Fondo1 + ' / ' + C.Fondo2 + ' / ' + C.Borde);   // borra esta línea cuando funcione
+
     if C.Tipo = 'remesas' then
       Slide := Clonar('tplNexoT')
     else
       Slide := Clonar('tplCartelT');
+    ColorearCartel(Slide.querySelector('.tc-hero'), C.Fondo1, C.Fondo2, C.Borde);
 
     El := Slide.querySelector('.tc-tag');
     if C.Etiqueta = '' then
@@ -840,12 +851,6 @@ begin
       El.removeAttribute('hidden');
     end;
     Por('ccTrack').appendChild(Slide);
-
-    if C.Tipo = 'remesas' then
-      Slide := Clonar('tplNexoT')
-    else
-      Slide := Clonar('tplCartelT');
-    ColorearCartel(Slide.querySelector('.tc-hero'), C.Fondo1, C.Fondo2, C.Borde);
 
     if Length(RC.Items) > 1 then
     begin
@@ -1079,6 +1084,36 @@ begin
   Result := Defecto;
   if (FAjustes <> nil) and (not isUndefined(FAjustes[Clave])) then
     Result := string(FAjustes[Clave]);
+end;
+
+// True = el admin deshabilito las DOS formas de entrega de remesas (Ajustes > Tienda)
+function TForm15.RemesasOff: Boolean;
+begin
+  Result := (Ajuste('remesa_usd', 'true') = 'false') and (Ajuste('remesa_mn', 'true') = 'false');
+end;
+
+// Con ambas opciones apagadas el boton "Envio de remesas" del panel lateral queda deshabilitado
+procedure TForm15.AplicarRemesas;
+var
+  Off: Boolean;
+begin
+  Off := RemesasOff;
+  asm
+    var b = document.querySelector('#ccMenu [data-ruta="remesas"]');
+    if (b) {
+      b.disabled = Off;
+      b.setAttribute('aria-disabled', Off ? 'true' : 'false');
+      b.style.opacity = Off ? '.45' : '';
+      b.style.cursor = Off ? 'not-allowed' : '';
+      var l = b.querySelector('.tc-dr-item-l'), nd = b.querySelector('.tc-nd');
+      if (Off && l && !nd) {
+        nd = document.createElement('small');
+        nd.className = 'tc-nd';
+        nd.style.cssText = 'margin-left:6px;color:var(--mut)';
+        l.appendChild(nd);
+      } else if (!Off && nd) { nd.remove(); }
+    }
+  end;
 end;
 
 procedure TForm15.PintarTop;

@@ -186,13 +186,14 @@
           <img class="aj-pv-img" alt="" hidden>
         </div>
 
-        <label class="aj-field"><span>Etiqueta</span>
-          <select id="ajBanTag">
-            <option value="Promo">Promo</option>
-            <option value="Remesas">Remesas</option>
-            <option value="Nuevo">Nuevo</option>
-            <option value="Oferta">Oferta</option>
-          </select>
+                <label class="aj-field"><span>Etiqueta (opcional)</span>
+          <input id="ajBanTag" type="text" list="ajBanTags" maxlength="24" placeholder="Ej: Promo, Oferta, 2x1... o d&eacute;jala vac&iacute;a" autocomplete="off">
+          <datalist id="ajBanTags">
+            <option value="Promo"></option>
+            <option value="Remesas"></option>
+            <option value="Nuevo"></option>
+            <option value="Oferta"></option>
+          </datalist>
         </label>
         <label class="aj-field"><span>T&iacute;tulo del banner</span>
           <input id="ajBanTit" type="text" maxlength="80" placeholder="Ej: Combo Familiar de Pollo">

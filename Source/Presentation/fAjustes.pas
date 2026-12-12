@@ -162,7 +162,6 @@ begin
   end;
 end;
 
-// Vista previa del banner en el modal: colores, textos y foto
 procedure VistaBanner;
 var
   U: string;
@@ -172,7 +171,7 @@ begin
     var g = function (id) { var e = document.getElementById(id); return e ? e.value : ''; };
     var p = document.getElementById('ajBanVista');
     if (p) {
-      var c1 = g('ajBanC1'), c2 = g('ajBanC2');
+      var c1 = g('ajBanC1'), c2 = g('ajBanC2'), tag = String(g('ajBanTag')).trim();
       var lum = function (h) {
         var m = /^#([0-9a-f]{6})$/i.exec(h);
         if (!m) { return 0; }
@@ -182,7 +181,9 @@ begin
       p.style.background = 'linear-gradient(135deg,' + c1 + ',' + c2 + ')';
       p.style.borderColor = g('ajBanC3');
       p.classList.toggle('claro', (lum(c1) + lum(c2)) / 2 > 0.6);
-      p.querySelector('.aj-pv-tag').textContent = g('ajBanTag');
+      var t = p.querySelector('.aj-pv-tag');
+      t.textContent = tag;
+      t.hidden = !tag;
       p.querySelector('.aj-pv-tit').textContent = g('ajBanTit') || 'Título del banner';
       p.querySelector('.aj-pv-sub').textContent = g('ajBanSub') || 'Subtítulo del banner';
       var im = p.querySelector('.aj-pv-img');
@@ -629,7 +630,7 @@ end;
 
 procedure ColoresPorDefecto;
 begin
-  if Valor('ajBanTag') = 'Remesas' then
+    if LowerCase(Trim(Valor('ajBanTag'))) = 'remesas' then
   begin
     PonerTexto('ajBanC1', C1_REM);
     PonerTexto('ajBanC2', C2_REM);
@@ -748,7 +749,7 @@ begin
   if GGuardandoBan then Exit;
   Tit := Trim(Valor('ajBanTit'));
   Sb := Trim(Valor('ajBanSub'));
-  Tag := Valor('ajBanTag');
+    Tag := Trim(Valor('ajBanTag'));
   if Tit = '' then
   begin
     Aviso('Escribe el título del banner');
@@ -795,7 +796,7 @@ begin
     C.Fondo2 := Valor('ajBanC2');
     C.Borde := Valor('ajBanC3');
     // el de remesas usa el cartel NexoFamiliar y lleva a la pantalla de remesas
-    if Tag = 'Remesas' then
+        if LowerCase(Tag) = 'remesas' then
     begin
       C.Tipo := 'remesas';
       C.BotonTexto := 'Enviar remesa →';
