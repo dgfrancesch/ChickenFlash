@@ -159,7 +159,6 @@ begin
       if (!root) { return; }
       var g = function (id) { return root.querySelector('[id="' + id + '"]'); };
 
-      var TZ = 'America/Havana';
       var MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
       var S = { abierta: null, ultima: null, sug: 0, pend: null }, adoptado = false;
       var HIST = [], histId = null;
@@ -188,9 +187,9 @@ begin
             });
       };
       var p2 = function (x) { return (x < 10 ? '0' : '') + x; };
-      var hv = function (iso) {
+           var hv = function (iso) {
         var p = {};
-        new Intl.DateTimeFormat('en-US', { timeZone: TZ, year: 'numeric', month: 'numeric', day: 'numeric',
+        new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'numeric', day: 'numeric',
           hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
           .formatToParts(new Date(iso)).forEach(function (x) { p[x.type] = x.value; });
         return { y: +p.year, m: +p.month, d: +p.day, h: +p.hour, n: +p.minute };

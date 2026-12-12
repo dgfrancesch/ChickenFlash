@@ -4,7 +4,7 @@ var CACHED_URLS = [
   $(FileList)
 ];
 
-var VERSION = "7";   // súbelo (5, 6...) para obligar a todos los dispositivos a bajar todo de nuevo
+var VERSION = "8";   // súbelo (5, 6...) para obligar a todos los dispositivos a bajar todo de nuevo
 var CACHE = CACHE_NAME + "-v" + VERSION;
 // Las fotos van en su propia caché, que NO se borra al subir VERSION: así no se vuelven a bajar
 var FOTOS = "fotos_" + CACHE_NAME;
@@ -29,6 +29,8 @@ var EXTRA_URLS = [
   "Css/ajustes.css",
   "Css/historial.css",
   "Css/conteo.css",
+  "Css/pedidos.css",
+  "Css/adminPedidos.css",
   "exceljs.min.js",
   "Assets/favicon2.ico",
   "Assets/apple-touch-icon.png",
@@ -46,6 +48,7 @@ var EXTRA_URLS = [
   "fHistorial.html",
   "fReportes.html",
   "fSecciones.html",
+  "fAdminPedidos.html",
   "fTasas.html"
 ];
 

@@ -1,10 +1,13 @@
 unit uAdminPedidosService;
 
 // Pedidos web y remesas pendientes (vista del admin). SQL: 09_admin_pedidos.sql
-//  - Cargar / Conteo: POST (sin copia local: siempre datos frescos).
+//  - Cargar: POST. Cada lectura buena se guarda en la copia local (uOffline); sin conexion se muestra
+//    la ultima copia, ajustada con lo pendiente (cobrados, cancelados, completados sin enviar).
+//    Conteo: POST sin copia (si no hay red, el punto se queda como estaba).
 //  - Entregar (cobrar un pedido): pasa por la cola ordenada (uSync) igual que un abono,
 //    porque entregar_pedido es seguro de reenviar y cuenta en la caja.
-//  - Cancelar / completar: necesitan conexion.
+//  - Cancelar pedido/remesa y completar remesa: tambien pasan por la cola (uSync). Sin conexion
+//    quedan pendientes y se envian solas, en orden (el retiro de caja de una remesa va antes).
 
 interface
 
@@ -42,12 +45,24 @@ type
 implementation
 
 uses
-  uSession, uSync, uCajaService;
+  uSession, uSync, uCajaService, uOffline;
 
 function AhoraIso: string;
 begin
   asm
     Result = new Date().toISOString();
+  end;
+end;
+
+// Cuantas operaciones de pedidos/remesas siguen en la cola sin enviar
+function PedPendientes(Items: TJSArray): Integer;
+begin
+  asm
+    var n = 0;
+    (Items || []).forEach(function (x) {
+      if (x.estado === 'pendiente' && x.info && x.info.kind === 'ped') { n++; }
+    });
+    Result = n;
   end;
 end;
 
@@ -75,12 +90,36 @@ begin
 end;
 
 class function TAdminService.Cargar: TResultadoAdmin;
+const
+  RUTA = '/rest/v1/rpc/admin_pendientes';
 var
   R: TApiResponse;
+  Res, Rec: TJSObject;
+  P: TJSPromise;
 begin
   Result := TResultadoAdmin.Create;
   Result.Json := '[]';
-  R := await(TApiResponse, THttp.Send('POST', '/rest/v1/rpc/admin_pendientes', '{}', TSession.Token));
+  R := await(TApiResponse, THttp.Send('POST', RUTA, '{}', TSession.Token));
+  if R.Ok then
+    P := TOffline.GuardarCopia(RUTA, R.Body)               // lectura buena: se guarda la copia
+  else if R.Status = 0 then
+  begin
+    Res := await(TJSObject, TOffline.LeerCopia(RUTA));     // sin conexion: la ultima copia
+    if not isNull(Res['v']) then
+    begin
+      Rec := TJSObject(Res['v']);
+      R.Body := string(Rec['v']);
+      R.Status := 200;
+      R.Ok := True;
+    end;
+  end;
+  if R.Ok then
+  begin
+    // a lo guardado se le aplica lo que todavia no se ha enviado
+    Res := await(TJSObject, TOffline.Aplicar(RUTA, R.Body));
+    if not isNull(Res['v']) then
+      R.Body := string(Res['v']);
+  end;
   if not R.Ok then
   begin
     Result.Error := MensajeDe(R, 'No se pudieron cargar los pedidos');
@@ -93,17 +132,43 @@ end;
 class function TAdminService.Conteo: TResultadoAdmin;
 var
   R: TApiResponse;
-  O: TJSObject;
+  O, Res: TJSObject;
+  L: TResultadoAdmin;
+  Arr: TJSArray;
+  Pend: Integer;
 begin
   Result := TResultadoAdmin.Create;
   R := await(TApiResponse, THttp.Send('POST', '/rest/v1/rpc/admin_pendientes_conteo', '{}', TSession.Token));
-  if not R.Ok then Exit;          // sin red o sin sesion: el punto se queda como estaba
+  if not R.Ok then
+  begin
+    // sin conexion: se cuenta la ultima lista guardada, ya ajustada con lo pendiente de enviar
+    L := await(TResultadoAdmin, Cargar);
+    if not L.Ok then Exit;
+    try
+      Arr := TJSArray(TJSJSON.parse(L.Json));
+      Result.Total := Arr.length;
+      Result.Ok := True;
+    except
+      Result.Ok := False;
+    end;
+    Exit;
+  end;
   try
     O := TJSObject(TJSJSON.parse(R.Body));
     Result.Total := Round(Double(O['pedidos'])) + Round(Double(O['remesas']));
     Result.Ok := True;
   except
     Result.Ok := False;
+  end;
+  if not Result.Ok then Exit;
+
+  // con internet pero con cobros/cancelaciones aun sin enviar: el servidor todavia los cuenta
+  Res := await(TJSObject, TOffline.Cola);
+  if not isNull(Res['v']) then
+  begin
+    Pend := PedPendientes(TJSArray(Res['v']));
+    Result.Total := Result.Total - Pend;
+    if Result.Total < 0 then Result.Total := 0;
   end;
 end;
 
@@ -135,10 +200,16 @@ begin
   Body := TJSObject.new;
   Body['p_id'] := Id;
   Body['p_motivo'] := Motivo;
-  R := await(TApiResponse, THttp.Send('POST', '/rest/v1/rpc/' + Que,
-    TJSJSON.stringify(Body), TSession.Token));
+  R := await(TApiResponse, TSync.Escribir('pedido_accion', '/rest/v1/rpc/' + Que, TJSJSON.stringify(Body)));
   Result.Ok := R.Ok;
-  if not R.Ok then
+  if R.Ok then
+  begin
+    Result.Pendiente := R.Pendiente;
+    Exit;
+  end;
+  if R.Status = 0 then
+    Result.Error := 'No se pudo guardar en este equipo. Intenta de nuevo.'
+  else
     Result.Error := MensajeDe(R, 'No se pudo completar la operación');
 end;
 
@@ -171,10 +242,16 @@ begin
   Body := TJSObject.new;
   Body['p_id'] := Id;
   Body['p_hora'] := AhoraIso;
-  R := await(TApiResponse, THttp.Send('POST', '/rest/v1/rpc/completar_remesa',
-    TJSJSON.stringify(Body), TSession.Token));
+  R := await(TApiResponse, TSync.Escribir('remesa_completar', '/rest/v1/rpc/completar_remesa', TJSJSON.stringify(Body)));
   Result.Ok := R.Ok;
-  if not R.Ok then
+  if R.Ok then
+  begin
+    Result.Pendiente := Result.Pendiente or R.Pendiente;
+    Exit;
+  end;
+  if R.Status = 0 then
+    Result.Error := 'No se pudo guardar en este equipo. Intenta de nuevo.'
+  else
     Result.Error := MensajeDe(R, 'No se pudo completar la remesa');
 end;
 

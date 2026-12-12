@@ -254,17 +254,16 @@ begin
         return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
           .replace(/>/g, '&gt;').replace(/\x22/g, '&quot;');
       };
-      var fmtF = function (iso) {
-        var p = {};
-        new Intl.DateTimeFormat('es', { timeZone: 'America/Havana', day: 'numeric', month: 'short',
-          hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-          .formatToParts(new Date(iso)).forEach(function (x) { p[x.type] = x.value; });
-        return p.day + ' ' + String(p.month).replace('.', '') + ' \u00b7 ' + p.hour + ':' + p.minute;
-      };
-      var diaKey = function (iso) {
-        try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Havana' }).format(new Date(iso)); }
-        catch (e) { return String(iso).slice(0, 10); }
-      };
+     var fmtF = function (iso) {
+  var p = {};
+  new Intl.DateTimeFormat('es', { day: 'numeric', month: 'short',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(new Date(iso)).forEach(function (x) { p[x.type] = x.value; });
+  return p.day + ' ' + String(p.month).replace('.', '') + ' \u00b7 ' + p.hour + ':' + p.minute;
+};
+var diaKey = function (iso) {
+  return new Intl.DateTimeFormat('en-CA').format(new Date(iso));
+};
       var n = function (id) {
         var v = parseFloat(String(g(id).value).replace(',', '.'));
         return isNaN(v) || v < 0 ? 0 : v;
@@ -391,6 +390,7 @@ begin
         g('apConfYes').disabled = true;
         g('apConfMsg').textContent = 'Guardando...';
         var fin = function (ok, err) {
+          window.CFOpInfo = null;
           guardando = false;
           g('apConfYes').disabled = false;
           if (!ok) { g('apConfMsg').textContent = err || 'No se pudo completar la operaci\u00f3n.'; return; }
@@ -403,6 +403,14 @@ begin
           window.dispatchEvent(new Event('cf-pedidos'));
           cargar(true);
         };
+        // se avisa a la cola offline qué es esta operación (para ajustar listas y caja mientras no se envía)
+        window.CFOpInfo = { t: Date.now(), kind: 'ped', cola: a.tipo === 'completar' ? 'remesa_completar' : 'pedido_accion',
+                            accion: a.tipo === 'completar' ? 'completar' : 'cancelar',
+                            pid: o.id, codigo: o.codigo, tipo: o.tipo,
+                            items: (a.tipo === 'cancelar' && o.tipo === 'compra') ? (o.items || []).map(function (i) {
+                              var pid = i.producto_id != null ? i.producto_id : (i.id_producto != null ? i.id_producto : null);
+                              return { p: pid != null ? Number(pid) : null, n: i.nombre, c: Number(i.cantidad) || 0 };
+                            }) : null };
         if (a.tipo === 'completar') {
           window.CFAPCompletar(o.id, o.codigo, String(retiro), fin);
         } else {
@@ -616,7 +624,10 @@ begin
         ultimoPend = false;
         g('apPayOk').disabled = true;
         g('apPayMsg').textContent = 'Guardando...';
+        window.CFOpInfo = { t: Date.now(), kind: 'ped', cola: 'pedido_cobro', accion: 'cobrar', pid: k.it.id, codigo: k.it.codigo,
+                            tipo: k.it.tipo, total: k.it.total, pagos: pagos };
         window.CFAPEntregar(k.it.id, JSON.stringify(pagos), function (ok, err, pend) {
+          window.CFOpInfo = null;
           guardando = false;
           if (!ok) { g('apPayOk').disabled = false; g('apPayMsg').textContent = err || 'No se pudo cobrar el pedido.'; return; }
           if (pend) { ultimoPend = true; }

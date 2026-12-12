@@ -7,7 +7,17 @@ unit uOffline;
 // La copia guarda siempre lo que dijo el servidor; lo pendiente se aplica al leer (Aplicar),
 // así nunca se descuenta dos veces.
 //
-// Tipos de operación en la cola: venta, caja_abrir, caja_cerrar, caja_mov, caja_quitar.
+// Tipos de operación en la cola: venta, abono, anular, producto, seccion, stock, foto,
+// caja_abrir, caja_cerrar, caja_mov, caja_quitar y, para Ajustes y Pedidos, cualquier Tipo que
+// llegue con window.CFOpInfo puesto (ver abajo).
+//
+// window.CFOpInfo = { t: Date.now(), kind: 'ped' | 'ajuste', ... }: la pantalla lo deja puesto justo
+// antes de llamar al servicio. Si esa operación pasa a la cola, se guarda en it.info (y se borra);
+// así Aplicar sabe qué cambia sin depender del nombre del Tipo ni del formato del cuerpo.
+//   kind 'ped'    : { cola, accion: 'cobrar'|'cancelar'|'completar', pid, codigo, tipo: 'compra'|'remesa',
+//                    total, pagos, items: [{ p, n, c }] }   (items solo al cancelar una compra: devuelven stock)
+// Si trae cola, solo se adjunta a la operación cuyo Tipo sea ese (así un retiro de caja no la roba).
+//   kind 'ajuste' : { clave, valor }   (tienda_ajustes)
 // Desde la consola: CFCola.lista() muestra la cola y CFCola.descartar(seq) quita una entrada.
 
 interface
@@ -27,6 +37,8 @@ type
     class function Cola: TJSPromise;
     // Ruta y Cuerpo son lo que se enviará tal cual; del Cuerpo se saca lo que cambia en pantalla
     class function Encolar(const Tipo, Ruta, Cuerpo, Usuario: string): TJSPromise;
+    // igual, pero con otro método HTTP (PATCH, DELETE...)
+    class function EncolarM(const Metodo, Tipo, Ruta, Cuerpo, Usuario: string): TJSPromise;
     class function Quitar(Seq: Integer): TJSPromise;
     class function Marcar(Seq: Integer; const Estado, Detalle: string): TJSPromise;
     // v = el mismo cuerpo, ajustado con lo pendiente (stock, jabas, ventas de hoy, caja)
@@ -185,6 +197,24 @@ begin
         };
 
         ops.forEach(function (x) {
+          // pedidos web (Pedidos): un cobro entra a la caja como una venta; cancelar/completar no la tocan
+          if (x.info && x.info.kind === 'ped') {
+            if (x.info.accion === 'cobrar') {
+              var pdp = pagosDe(x.info.pagos), pdt = Number(x.info.total) || 0;
+              if (ab) {
+                sumar(ab, pdp, pdt, 1);
+              } else {
+                pe.n_ventas += 1;
+                pe.total_ventas = r2(pe.total_ventas + pdt);
+                pe.efectivo = r2(pe.efectivo + pdp.efe);
+                pe.transferencia = r2(pe.transferencia + pdp.trf);
+                pe.exterior_cup = r2(pe.exterior_cup + pdp.ext);
+                pe.items.push({ tipo: 'venta', fecha: iso(x.fecha), total: pdt, resumen: 'Pedido ' + (x.info.codigo || ''),
+                  metodos: x.metodos || etiqueta(x.info.pagos), pagado: pdp.efe + pdp.trf + pdp.ext, deudor: null, es_deuda: false });
+              }
+            }
+            return;
+          }
           if (x.tipo === 'venta') {
             var p = pagosDe(x.pagos);
             if (ab) {
@@ -328,11 +358,11 @@ begin
         },
 
         // Guarda una operación y de su cuerpo saca lo que cambia en pantalla
-                            encolar: function (tipo, ruta, cuerpo, usuario) {
+                            encolar: function (tipo, ruta, cuerpo, usuario, metodo) {
           var b = {};
           try { b = JSON.parse(cuerpo) || {}; } catch (e) { b = {}; }
           var ms = function (v) { return v ? new Date(v).getTime() : Date.now(); };
-          var it = { tipo: tipo, metodo: 'POST', ruta: ruta, cuerpo: cuerpo, usuario: usuario,
+          var it = { tipo: tipo, metodo: metodo || 'POST', ruta: ruta, cuerpo: cuerpo, usuario: usuario,
                      estado: 'pendiente', error: '', creada: Date.now() };
           if (tipo === 'venta') {
             var v = b.p_venta || {};
@@ -410,7 +440,19 @@ begin
             it.producto = Number(b.p_producto_id) || 0;
             it.delta = Number(b.p_delta) || 0;
           } else {
-            it.fecha = Date.now();
+            it.fecha = ms(b.p_hora);
+          }
+          // lo que la pantalla dejó dicho sobre esta operación (Pedidos, Ajustes)
+          var oi = window.CFOpInfo;
+          if (oi && (Date.now() - (Number(oi.t) || 0)) < 30000 && (!oi.cola || oi.cola === tipo)) { it.info = oi; window.CFOpInfo = null; }
+          // un pedido que ya tiene algo pendiente no se vuelve a encolar (si no, el servidor rechazaria el segundo)
+          if (it.info && it.info.kind === 'ped') {
+            return seguro(todas().then(function (all) {
+              var dup = (all || []).some(function (x) {
+                return x.estado === 'pendiente' && x.info && x.info.kind === 'ped' && String(x.info.pid) === String(it.info.pid);
+              });
+              return dup ? null : tx('cola', 'readwrite', function (s) { return s.add(it); });
+            }));
           }
           return seguro(tx('cola', 'readwrite', function (s) { return s.add(it); }));
         },
@@ -426,15 +468,51 @@ begin
           var esC = ruta === '/rest/v1/rpc/caja_resumen';
           var esE = ruta === '/rest/v1/rpc/caja_estado';
           var esD = ruta === '/rest/v1/rpc/deudores_con_saldo';
-          if (!esP && !esJ && !esS && !esV && !esH && !esC && !esE && !esD) { return Promise.resolve({ ok: true, v: cuerpo }); }
+          var otro = !esP && !esJ && !esS && !esV && !esH && !esC && !esE && !esD;
+          if (otro && ruta.indexOf('/rest/v1/') !== 0) { return Promise.resolve({ ok: true, v: cuerpo }); }
           return todas().then(function (all) {
             var pend = (all || []).filter(function (x) { return x.estado === 'pendiente'; });
             var ventas = pend.filter(function (x) { return x.tipo === 'venta'; });
             var anuls = pend.filter(function (x) { return x.tipo === 'anular'; });
             var prods = pend.filter(function (x) { return x.tipo === 'producto'; });
+            var peds = pend.filter(function (x) { return x.info && x.info.kind === 'ped'; });
+            var ajs = pend.filter(function (x) { return x.info && x.info.kind === 'ajuste'; });
+            // pedidos web cancelados: lo reservado vuelve al stock (igual que una venta eliminada)
+            var pedC = peds.filter(function (x) {
+              return x.info.accion === 'cancelar' && x.info.tipo === 'compra' && x.info.items;
+            });
             if (!pend.length) { return cuerpo; }
+            // lectura que no es de las conocidas: solo se toca si hay pedidos o ajustes pendientes
+            if (otro && !peds.length && !ajs.length) { return cuerpo; }
             var obj;
             try { obj = JSON.parse(cuerpo); } catch (e) { return cuerpo; }
+
+            if (otro) {
+              if (!Array.isArray(obj)) { return cuerpo; }
+              var cambio = false;
+              // lista de Pedidos: lo cobrado, cancelado o completado sin conexion ya no sale como pendiente
+              if (peds.length && obj.some(function (q) { return q && q.codigo && (q.tipo === 'compra' || q.tipo === 'remesa'); })) {
+                var fuera = {};
+                peds.forEach(function (x) { fuera[String(x.info.pid)] = true; });
+                var nuevo = obj.filter(function (q) { return !(q && fuera[String(q.id)]); });
+                if (nuevo.length !== obj.length) { obj = nuevo; cambio = true; }
+              }
+              // tienda_ajustes: filas { clave, valor }; lo guardado sin conexion se aplica encima
+              if (ajs.length && obj.some(function (q) { return q && q.clave !== undefined && q.valor !== undefined; })) {
+                var conv = function (viejo, v) {
+                  if (typeof viejo === 'boolean') { return v === 'true'; }
+                  if (typeof viejo === 'number') { return Number(v); }
+                  return v;
+                };
+                ajs.forEach(function (x) {
+                  var c = x.info.clave, v = String(x.info.valor);
+                  var e = obj.filter(function (q) { return q && q.clave === c; })[0];
+                  if (e) { e.valor = conv(e.valor, v); } else { obj.push({ clave: c, valor: v }); }
+                });
+                cambio = true;
+              }
+              return cambio ? JSON.stringify(obj) : cuerpo;
+            }
 
             if (esC) {
               if (!obj || typeof obj !== 'object') { return cuerpo; }
@@ -592,7 +670,7 @@ begin
             var arr = obj;
             var stocks = pend.filter(function (x) { return x.tipo === 'stock'; });
             var hayP = prods.length > 0 && (esP || esJ);
-            if (!Array.isArray(arr) || (!ventas.length && !anuls.length && !hayP && !(esP && stocks.length))) { return cuerpo; }
+            if (!Array.isArray(arr) || (!ventas.length && !anuls.length && !hayP && !(esP && (stocks.length || pedC.length)))) { return cuerpo; }
             if (esP) {
               var resta = {};
               // productos nuevos o editados sin conexion
@@ -616,6 +694,14 @@ begin
               // una venta eliminada devuelve su stock
               anuls.forEach(function (x) {
                 (x.efecto || []).forEach(function (e) { resta[e.p] = (resta[e.p] || 0) - e.c; });
+              });
+              // pedido web cancelado: sus productos vuelven al inventario (por id, o por nombre si no vino el id)
+              pedC.forEach(function (x) {
+                x.info.items.forEach(function (e) {
+                  var id = e.p;
+                  if (!id) { var mm = arr.filter(function (p) { return p.nombre === e.n; })[0]; id = mm ? mm.id : 0; }
+                  if (id) { resta[id] = (resta[id] || 0) - (Number(e.c) || 0); }
+                });
               });
               // ajustes de stock pendientes: una entrada suma stock y una salida lo resta
               stocks.forEach(function (x) { resta[x.producto] = (resta[x.producto] || 0) - x.delta; });
@@ -735,6 +821,13 @@ class function TOffline.Encolar(const Tipo, Ruta, Cuerpo, Usuario: string): TJSP
 begin
   asm
     Result = window.CFDB.encolar(Tipo, Ruta, Cuerpo, Usuario);
+  end;
+end;
+
+class function TOffline.EncolarM(const Metodo, Tipo, Ruta, Cuerpo, Usuario: string): TJSPromise;
+begin
+  asm
+    Result = window.CFDB.encolar(Tipo, Ruta, Cuerpo, Usuario, Metodo);
   end;
 end;
 

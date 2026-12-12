@@ -1,7 +1,7 @@
 unit uPrecarga;
 
 // Al abrir la app con internet, guarda una copia de lo que usan TODAS las pantallas
-// (deudas, caja, reportes, tasas, secciones, historial...) para que sigan abriendo si luego
+// (deudas, caja, reportes, tasas, secciones, historial, ajustes, banners, preguntas, pedidos...) para que sigan abriendo si luego
 // se cae la conexión. No hace falta entrar pantalla por pantalla.
 // También le pide al service worker que guarde las fotos de los productos (solo baja las que
 // aún no tiene, de 2 en 2, y nunca las vuelve a pedir).
@@ -24,7 +24,7 @@ implementation
 
 uses
   uSession, uHttp, uInventarioService, uDeudasService, uCajaService,
-  uReportesService, uTasas, uHistorialService, uIds;
+  uReportesService, uTasas, uHistorialService, uIds, uAjustesService, uAdminPedidosService;
 
 var
   FUltima: Double;
@@ -80,6 +80,9 @@ var
   RS: TResultadoSecciones;
   RP: TResultadoProductos;
   RA: TApiResponse;
+  RCa: TResultadoCartelesAdm;
+  RF: TResultadoFaqAdm;
+  RAd: TResultadoAdmin;
   T: TTasasCup;
   Urls: TJSArray;
   i: Integer;
@@ -104,6 +107,14 @@ begin
     RA := await(TApiResponse, THttp.Send('GET', RutaHistorial('hoy'), '', TSession.Token));
     RA := await(TApiResponse, THttp.Send('GET', RutaHistorial('ayer'), '', TSession.Token));
     RA := await(TApiResponse, THttp.Send('GET', RutaHistorial('todo'), '', TSession.Token));
+
+    // Ajustes (tasas, entregas, remesas, stock bajo), banners y preguntas frecuentes
+    B := await(Boolean, TAjustesService.Cargar);
+    RCa := await(TResultadoCartelesAdm, TAjustesService.CargarCarteles);
+    RF := await(TResultadoFaqAdm, TAjustesService.CargarFaq);
+    // Pedidos web y remesas pendientes, y el estado de la caja que usa esa pantalla
+    RAd := await(TResultadoAdmin, TAdminService.Cargar);
+    RC := await(TResultadoCaja, TCajaService.Estado);
 
     // fotos de los productos: al final, para no retrasar lo demás
     RP := await(TResultadoProductos, TInventarioService.CargarProductos);

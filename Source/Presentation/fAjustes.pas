@@ -386,12 +386,33 @@ end;
 
 { ---------- guardar ajustes en la BD ---------- }
 
+// Le dice a la cola offline qué ajuste es esta escritura (si pasa a la cola, la lectura de
+// tienda_ajustes lo muestra aplicado mientras no se envíe)
+procedure InfoAjuste(const Clave, Val: string);
+begin
+  asm
+    window.CFOpInfo = { t: Date.now(), kind: 'ajuste', cola: 'ajuste', clave: Clave, valor: Val };
+  end;
+end;
+
+procedure LimpiarInfo;
+begin
+  asm
+    window.CFOpInfo = null;
+  end;
+end;
+
 [async]
 procedure Guardar(const Clave, Valor, MsgOk: string);
 var
   R: TResultadoAjuste;
 begin
-  R := await(TResultadoAjuste, TAjustesService.Guardar(Clave, Valor));
+  InfoAjuste(Clave, Valor);
+  try
+    R := await(TResultadoAjuste, TAjustesService.Guardar(Clave, Valor));
+  finally
+    LimpiarInfo;
+  end;
   Refrescar;
   if R.Ok then
   begin
@@ -412,11 +433,23 @@ begin
   begin
     G := TTasas.Guardada;
     if TAjustes.TasaManual('usd') <= 0 then
+    begin
+      InfoAjuste('tasa_usd_manual', Texto(G.Usd));
       R := await(TResultadoAjuste, TAjustesService.Guardar('tasa_usd_manual', Texto(G.Usd)));
+      LimpiarInfo;
+    end;
     if TAjustes.TasaManual('eur') <= 0 then
+    begin
+      InfoAjuste('tasa_eur_manual', Texto(G.Eur));
       R := await(TResultadoAjuste, TAjustesService.Guardar('tasa_eur_manual', Texto(G.Eur)));
+      LimpiarInfo;
+    end;
     if TAjustes.TasaManual('mlc') <= 0 then
+    begin
+      InfoAjuste('tasa_mlc_manual', Texto(G.Mlc));
       R := await(TResultadoAjuste, TAjustesService.Guardar('tasa_mlc_manual', Texto(G.Mlc)));
+      LimpiarInfo;
+    end;
     Guardar('tasa_modo', 'manual', 'Modo de tasas manual');
   end
   else
@@ -703,6 +736,20 @@ begin
   CargarFaqs;
 end;
 
+// Cuando la cola envía algo (o vuelve la conexión) se relee todo: lo pendiente ya quedó en el servidor
+function AlSync(Event: TJSEvent): Boolean;
+begin
+  Result := True;
+  if El('ajRoot') = nil then
+  begin
+    window.removeEventListener('cf-sync', @AlSync);
+    Exit;
+  end;
+  CargarDeBD;
+  CargarBanners;
+  CargarFaqs;
+end;
+
 { ---------- eventos ---------- }
 
 function AlClic(Event: TJSEvent): Boolean;
@@ -826,6 +873,7 @@ begin
   El('ajRoot').addEventListener('input', @AlEntrada);
   El('ajRoot').addEventListener('change', @AlEntrada);
 
+  window.addEventListener('cf-sync', @AlSync);  // la misma función: no se duplica al volver a entrar
   CargarDeBD;                                   // y luego con lo que hay en la BD
   CargarBanners;
   CargarFaqs;

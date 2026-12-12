@@ -164,9 +164,9 @@ begin
       x = x.split(String.fromCharCode(34)).join("&quot;");
       return x;
     };
-    var hora = function (f) {
+     var hora = function (f) {
       if (!f) return "";
-      return new Date(f).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+      return new Date(f).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
     };
     var linea = function (i) {
       var c = Number(i.cantidad);

@@ -1,7 +1,8 @@
 unit uAjustesService;
 
 // Ajustes compartidos de la app, en la BD.
-//  - tienda_ajustes: Cargar baja todas las claves a la copia local de uAjustes; Guardar cambia una.
+//  - tienda_ajustes: Cargar baja todas las claves a la copia local de uAjustes; Guardar cambia una
+//    (por la cola: sin conexion queda pendiente y se envia sola).
 //  - carteles (banners) y faq: listar, crear, cambiar y borrar desde la pantalla de Ajustes.
 // Escribir solo lo puede hacer un admin (RLS).
 
@@ -83,7 +84,7 @@ type
 implementation
 
 uses
-  uSession, uAjustes;
+  uSession, uAjustes, uSync;
 
 function TextoJS(V: JSValue): string;
 begin
@@ -129,6 +130,25 @@ begin
   Result.Error := MsgError(R);
 end;
 
+// Igual que EscribirBD pero por la cola ordenada (uSync): sin conexion el cambio queda pendiente
+// y se envia solo. Se usa para los ajustes de tienda_ajustes (Guardar).
+[async]
+function EscribirCola(const Metodo, Tipo, Path: string; Obj: TJSObject): TResultadoAjuste;
+var
+  R: TApiResponse;
+  Body: string;
+begin
+  Result := TResultadoAjuste.Create;
+  if Obj <> nil then Body := TJSJSON.stringify(Obj) else Body := '';
+  R := await(TApiResponse, TSync.EscribirM(Metodo, Tipo, Path, Body));
+  if R.Ok and (R.Pendiente or (Metodo = 'POST') or (Trim(R.Body) <> '[]')) then
+  begin
+    Result.Ok := True;
+    Exit;
+  end;
+  Result.Error := MsgError(R);
+end;
+
 { ---------- tienda_ajustes ---------- }
 
 class function TAjustesService.Cargar: Boolean;
@@ -164,7 +184,7 @@ begin
   Body := TJSObject.new;
   Body['valor'] := Valor;
   Body['actualizado_en'] := Ahora;
-  Result := await(TResultadoAjuste, EscribirBD('PATCH', '/rest/v1/tienda_ajustes?clave=eq.' + Clave, Body));
+  Result := await(TResultadoAjuste, EscribirCola('PATCH', 'ajuste', '/rest/v1/tienda_ajustes?clave=eq.' + Clave, Body));
   if Result.Ok then
   begin
     Mapa := TJSObject.new;

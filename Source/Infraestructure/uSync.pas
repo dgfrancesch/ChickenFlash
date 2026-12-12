@@ -8,6 +8,8 @@ unit uSync;
 //    Si no hay nada pendiente y hay conexión, se envía directo y se devuelve la respuesta
 //    del servidor. Si no hay conexión, o hay algo pendiente delante, pasa a la cola:
 //    así un cierre de caja nunca se adelanta a las ventas que aún no se han enviado.
+//    Escribir envía por POST; EscribirM permite otro método (PATCH/DELETE). Ajustes y Pedidos
+//    (cobrar, cancelar, completar) usan esta misma cola.
 //  - Latido: cada 3 s comprueba la red cuando hace falta (ver THttp.NecesitaSonda) y envía la cola.
 //    Corre también para el cliente, para que sepa si tiene conexión.
 //  - Procesar: envía la cola en orden.
@@ -38,6 +40,9 @@ type
     // Devuelve la respuesta del servidor; si quedó en la cola: Ok = True y Pendiente = True
     [async]
     class function Escribir(const Tipo, Ruta, Cuerpo: string): TApiResponse;
+    // Igual que Escribir pero con otro método HTTP (PATCH, DELETE...): Ajustes, banners, preguntas...
+    [async]
+    class function EscribirM(const Metodo, Tipo, Ruta, Cuerpo: string): TApiResponse;
     [async]
     class procedure Procesar;
     // Solo cuenta lo pendiente y actualiza los avisos
@@ -159,6 +164,18 @@ begin
   end;
 end;
 
+// Cancelar o completar un pedido/remesa que el servidor dice que ya no esta pendiente: ya esta
+// resuelto alla, no hace falta dejarlo en conflicto. (Un cobro rechazado SI queda en conflicto:
+// hay dinero de por medio y conviene revisarlo.)
+function PedidoYaResuelto(It: TJSObject; const Cuerpo: string): Boolean;
+begin
+  asm
+    var i = It.info;
+    Result = !!(i && i.kind === 'ped' && i.accion !== 'cobrar' &&
+      (Cuerpo.indexOf('solo se cancelan') >= 0 || /no est.{1,2} pendiente/.test(Cuerpo)));
+  end;
+end;
+
 procedure Contar(Items: TJSArray; out Pend, Conf: Integer);
 var
   i: Integer;
@@ -226,6 +243,11 @@ begin
 end;
 
 class function TSync.Escribir(const Tipo, Ruta, Cuerpo: string): TApiResponse;
+begin
+  Result := await(TApiResponse, EscribirM('POST', Tipo, Ruta, Cuerpo));
+end;
+
+class function TSync.EscribirM(const Metodo, Tipo, Ruta, Cuerpo: string): TApiResponse;
 var
   Res, Enc: TJSObject;
   Items: TJSArray;
@@ -235,7 +257,7 @@ begin
   // el cliente no tiene cola: va directo al servidor y, si falla, falla
   if THttp.EsCliente then
   begin
-    Result := await(TApiResponse, THttp.Send('POST', Ruta, Cuerpo, TSession.Token));
+    Result := await(TApiResponse, THttp.Send(Metodo, Ruta, Cuerpo, TSession.Token));
     Exit;
   end;
 
@@ -253,14 +275,14 @@ begin
 
   if (not Hay) and (not THttp.SinRedSospechada) then
   begin
-    Result := await(TApiResponse, THttp.Send('POST', Ruta, Cuerpo, TSession.Token));
+    Result := await(TApiResponse, THttp.Send(Metodo, Ruta, Cuerpo, TSession.Token));
     if Result.Status <> 0 then Exit;        // respuesta del servidor (bien o rechazo): la atiende quien llamó
   end
   else
     Result := TApiResponse.Create;
 
   // sin conexión (o con pendientes delante, o con la sesión vencida): a la cola
-  Enc := await(TJSObject, TOffline.Encolar(Tipo, Ruta, Cuerpo, TSession.UserId));
+  Enc := await(TJSObject, TOffline.EncolarM(Metodo, Tipo, Ruta, Cuerpo, TSession.UserId));
   if Boolean(Enc['ok']) then
   begin
     Result.Ok := True;
@@ -350,6 +372,12 @@ begin
         else if (R.Status = 0) or (R.Status = 401) or (R.Status = 408) or (R.Status = 429)
           or (R.Status >= 500) then
           Parar := True                     // sin red, sesión vencida o servidor ocupado: se reintenta luego
+        else if PedidoYaResuelto(It, R.Body) then
+        begin
+          Tmp := await(TJSObject, TOffline.Quitar(Integer(It['seq'])));
+          Hizo := True;
+          Cambio := True;
+        end
         else
         begin
           console.log('Pendiente rechazada ' + IntToStr(R.Status) + ': ' + R.Body);

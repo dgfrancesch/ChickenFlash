@@ -238,12 +238,12 @@ begin
           .replace(/>/g, '&gt;').replace(/\x22/g, '&quot;');
       };
       var fmtF = function (iso) {
-        var p = {};
-        new Intl.DateTimeFormat('es', { timeZone: 'America/Havana', day: 'numeric', month: 'short',
-          hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-          .formatToParts(new Date(iso)).forEach(function (x) { p[x.type] = x.value; });
-        return p.day + ' ' + String(p.month).replace('.', '') + ' \u00b7 ' + p.hour + ':' + p.minute;
-      };
+  var p = {};
+  new Intl.DateTimeFormat('es', { day: 'numeric', month: 'short',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(new Date(iso)).forEach(function (x) { p[x.type] = x.value; });
+  return p.day + ' ' + String(p.month).replace('.', '') + ' \u00b7 ' + p.hour + ':' + p.minute;
+};
       var n = function (id) {
         var v = parseFloat(String(g(id).value).replace(',', '.'));
         return isNaN(v) || v < 0 ? 0 : v;
