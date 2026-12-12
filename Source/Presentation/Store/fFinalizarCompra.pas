@@ -4,7 +4,7 @@ interface
 
 uses
   System.SysUtils, System.Classes, JS, Web, WEBLib.Graphics, WEBLib.Controls,
-  WEBLib.Forms, WEBLib.Dialogs, uBeneficiariosService;
+  WEBLib.Forms, WEBLib.Dialogs, uBeneficiariosService, uInventarioService, uTiendaService;
 
 type
   TLineaPedido = record
@@ -13,7 +13,8 @@ type
     Unidad: string;
     Cantidad: Double;
     Precio: Double;
-       Jabas: TJSArray;
+    Jabas: TJSArray;               // ids de jabas elegidas (nil = sin jabas)
+    Pesos: TJSArray;               // peso de cada jaba (mismo orden que Jabas)
   end;
 
   TForm17 = class(TWebForm)
@@ -23,23 +24,40 @@ type
     FBens: array of TBeneficiario;
     FBenId: Integer;
     FEntrega: string;              // 'domicilio' | 'recoger'
-        FDom: Boolean;                 // envío a domicilio habilitado (Ajustes)
+    FDom: Boolean;                 // envío a domicilio habilitado (Ajustes)
     FRec: Boolean;                 // recoger en mercado habilitado (Ajustes)
 
     FIdPedido: string;             // uuid del intento actual (reenviar no duplica)
     FEnviando: Boolean;
     FWaUrl: string;
     FWaTexto: string;
-     [async]
+    FDisp: array of TJaba;         // jabas libres ahora mismo en el servidor
+    FDispOk: Boolean;              // True = FDisp ya se cargó
+    FAbierto: Integer;             // producto con el panel de jabas abierto (0 = ninguno)
+    [async]
     procedure CargarAjustes;
     [async]
     procedure CargarBeneficiarios;
+    [async]
+    procedure CargarDisponibles;
     [async]
     procedure Enviar;
     procedure LeerCarrito;
     procedure GuardarCarrito;
     function IndiceLinea(Id: Integer): Integer;
     function BeneficiarioActual: TBeneficiario;
+    function IndiceDisp(Id: Integer): Integer;
+    function Disponible(Id: Integer): Boolean;
+    function EnLinea(k, Id: Integer): Boolean;
+    function PesoJaba(k, j: Integer): Double;
+    procedure FijarPesos(k: Integer);
+    procedure RecalcLinea(k: Integer);
+    function MalasEnLinea(k: Integer): Integer;
+    function PrimeraNoDisponible: Integer;
+    function PanelJabas(k: Integer): string;
+    procedure AbrirJabas(Id: Integer);
+    procedure AgregarJaba(Id, Clave: Integer);
+    procedure QuitarJaba(Id, JabaId: Integer);
     procedure PintarBeneficiarios;
     procedure PintarItems;
     procedure PintarEntrega;
@@ -64,6 +82,12 @@ uses
   uShell, uSession, uDom, uNavegacion, uPedidosService, uPie, uAjustes, uAjustesService;
 
 {$R *.dfm}
+
+const
+  EST_CHIP = 'padding:7px 4px;border-radius:999px;border:1px solid #33425e;background:#16223a;'
+    + 'color:#f1f5fb;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+  EST_SEL = 'background:#eab308;border-color:#eab308;color:#1a1300;';
+  EST_MALA = 'background:rgba(185,28,28,.25);border-color:#ef4444;color:#fca5a5;';
 
 { ---------- utilidades ---------- }
 
@@ -150,6 +174,29 @@ begin
   if not (TShell.Actual is TForm17) then Exit;
   F := TForm17(TShell.Actual);
 
+  El := Ancestro(TJSElement(Event.target), '[data-jtoggle]');
+  if El <> nil then
+  begin
+    F.AbrirJabas(StrToIntDef(string(El.getAttribute('data-jtoggle')), 0));
+    Exit;
+  end;
+
+  El := Ancestro(TJSElement(Event.target), '[data-jadd]');
+  if El <> nil then
+  begin
+    F.AgregarJaba(StrToIntDef(string(El.getAttribute('data-jadd')), 0),
+      StrToIntDef(string(El.getAttribute('data-jw')), 0));
+    Exit;
+  end;
+
+  El := Ancestro(TJSElement(Event.target), '[data-jdel]');
+  if El <> nil then
+  begin
+    F.QuitarJaba(StrToIntDef(string(El.getAttribute('data-prod')), 0),
+      StrToIntDef(string(El.getAttribute('data-jdel')), 0));
+    Exit;
+  end;
+
   El := Ancestro(TJSElement(Event.target), '[data-pick-ben]');
   if El <> nil then
   begin
@@ -200,6 +247,8 @@ begin
   FBenId := 0;
   FIdPedido := '';
   FEnviando := False;
+  FDispOk := False;
+  FAbierto := 0;
   asm
     document.body.classList.add('tc-body');   // fondo oscuro en toda la página
   end;
@@ -212,6 +261,7 @@ begin
   PintarTotales;
   CargarBeneficiarios;
   CargarAjustes;
+  CargarDisponibles;
 end;
 
 procedure TForm17.CargarAjustes;
@@ -250,9 +300,12 @@ begin
       FLineas[i].Unidad := string(It['unidad']);
       FLineas[i].Cantidad := Double(It['cantidad']);
       FLineas[i].Precio := Double(It['precio']);
-           FLineas[i].Jabas := nil;
+      FLineas[i].Jabas := nil;
       if not (isNull(It['jabas']) or isUndefined(It['jabas'])) then
         FLineas[i].Jabas := TJSArray(It['jabas']);
+      FLineas[i].Pesos := nil;
+      if not (isNull(It['pesos']) or isUndefined(It['pesos'])) then
+        FLineas[i].Pesos := TJSArray(It['pesos']);
     end;
   except
     SetLength(FLineas, 0);
@@ -275,6 +328,7 @@ begin
     It['cantidad'] := FLineas[i].Cantidad;
     It['precio'] := FLineas[i].Precio;
     if FLineas[i].Jabas <> nil then It['jabas'] := FLineas[i].Jabas;
+    if FLineas[i].Pesos <> nil then It['pesos'] := FLineas[i].Pesos;
     Items.push(It);
   end;
   Obj := TJSObject.new;
@@ -369,6 +423,264 @@ begin
   PintarTotales;
 end;
 
+{ ---------- jabas ---------- }
+
+function TForm17.IndiceDisp(Id: Integer): Integer;
+var
+  j: Integer;
+begin
+  Result := -1;
+  for j := 0 to High(FDisp) do
+    if FDisp[j].Id = Id then
+    begin
+      Result := j;
+      Exit;
+    end;
+end;
+
+// Mientras no se cargue la lista, se asume disponible
+function TForm17.Disponible(Id: Integer): Boolean;
+begin
+  Result := (not FDispOk) or (IndiceDisp(Id) >= 0);
+end;
+
+function TForm17.EnLinea(k, Id: Integer): Boolean;
+var
+  j: Integer;
+begin
+  Result := False;
+  if FLineas[k].Jabas = nil then Exit;
+  for j := 0 to FLineas[k].Jabas.length - 1 do
+    if Integer(FLineas[k].Jabas[j]) = Id then
+    begin
+      Result := True;
+      Exit;
+    end;
+end;
+
+// Peso de la jaba j de la línea k: el del servidor si sigue libre; si no, el guardado en el carrito
+function TForm17.PesoJaba(k, j: Integer): Double;
+var
+  m: Integer;
+begin
+  Result := 0;
+  m := IndiceDisp(Integer(FLineas[k].Jabas[j]));
+  if m >= 0 then
+    Result := FDisp[m].Peso
+  else if (FLineas[k].Pesos <> nil) and (j < FLineas[k].Pesos.length) then
+    Result := Double(FLineas[k].Pesos[j]);
+end;
+
+procedure TForm17.FijarPesos(k: Integer);
+var
+  P: TJSArray;
+  j: Integer;
+begin
+  if FLineas[k].Jabas = nil then Exit;
+  P := TJSArray.new;
+  for j := 0 to FLineas[k].Jabas.length - 1 do
+    P.push(PesoJaba(k, j));
+  FLineas[k].Pesos := P;
+end;
+
+procedure TForm17.RecalcLinea(k: Integer);
+var
+  j: Integer;
+  S: Double;
+begin
+  S := 0;
+  for j := 0 to FLineas[k].Pesos.length - 1 do
+    S := S + Double(FLineas[k].Pesos[j]);
+  FLineas[k].Cantidad := Round(S * 1000) / 1000;
+end;
+
+function TForm17.MalasEnLinea(k: Integer): Integer;
+var
+  j: Integer;
+begin
+  Result := 0;
+  if FLineas[k].Jabas = nil then Exit;
+  for j := 0 to FLineas[k].Jabas.length - 1 do
+    if not Disponible(Integer(FLineas[k].Jabas[j])) then Inc(Result);
+end;
+
+function TForm17.PrimeraNoDisponible: Integer;
+var
+  i: Integer;
+begin
+  Result := -1;
+  for i := 0 to High(FLineas) do
+    if MalasEnLinea(i) > 0 then
+    begin
+      Result := i;
+      Exit;
+    end;
+end;
+
+procedure TForm17.CargarDisponibles;
+var
+  RJ: TResultadoJabas;
+  i, k: Integer;
+begin
+  RJ := await(TResultadoJabas, TTiendaService.CargarJabas);
+  if TShell.Actual <> Self then Exit;
+  if not RJ.Ok then Exit;
+  FDisp := RJ.Items;
+  FDispOk := True;
+  for i := 0 to High(FLineas) do
+    if (FLineas[i].Jabas <> nil) and (FLineas[i].Pesos = nil) then
+      FijarPesos(i);
+  k := PrimeraNoDisponible;
+  if (k >= 0) and (FAbierto = 0) then
+  begin
+    FAbierto := FLineas[k].Id;
+    Aviso('Una jaba de ' + FLineas[k].Nombre + ' ya no está disponible. Cámbiala.');
+  end;
+  Repintar;
+end;
+
+procedure TForm17.AbrirJabas(Id: Integer);
+begin
+  if FAbierto = Id then
+    FAbierto := 0
+  else
+  begin
+    FAbierto := Id;
+    CargarDisponibles;               // refresca lo disponible al abrir
+  end;
+  Repintar;
+end;
+
+// Agrega la primera jaba libre de ese peso (Clave = peso x 1000) que no esté ya en la línea
+procedure TForm17.AgregarJaba(Id, Clave: Integer);
+var
+  k, j: Integer;
+begin
+  k := IndiceLinea(Id);
+  if k < 0 then Exit;
+  FijarPesos(k);
+  for j := 0 to High(FDisp) do
+    if (FDisp[j].ProductoId = Id) and (Round(FDisp[j].Peso * 1000) = Clave)
+      and (not EnLinea(k, FDisp[j].Id)) then
+    begin
+      FLineas[k].Jabas.push(FDisp[j].Id);
+      FLineas[k].Pesos.push(FDisp[j].Peso);
+      RecalcLinea(k);
+      FIdPedido := '';
+      GuardarCarrito;
+      Repintar;
+      Exit;
+    end;
+  Aviso('Esa jaba ya no está disponible');
+  CargarDisponibles;
+end;
+
+procedure TForm17.QuitarJaba(Id, JabaId: Integer);
+var
+  k, j: Integer;
+  A: TJSArray;
+begin
+  k := IndiceLinea(Id);
+  if k < 0 then Exit;
+  FijarPesos(k);
+  for j := 0 to FLineas[k].Jabas.length - 1 do
+    if Integer(FLineas[k].Jabas[j]) = JabaId then
+    begin
+      A := FLineas[k].Jabas;
+      A.splice(j, 1);
+      A := FLineas[k].Pesos;
+      A.splice(j, 1);
+      Break;
+    end;
+  if FLineas[k].Jabas.length = 0 then
+  begin
+    FAbierto := 0;
+    QuitarLinea(Id);
+    Exit;
+  end;
+  RecalcLinea(k);
+  FIdPedido := '';
+  GuardarCarrito;
+  Repintar;
+end;
+
+// Panel de la línea k: jabas elegidas (tocar = quitar) y jabas libres por peso (tocar = agregar)
+function TForm17.PanelJabas(k: Integer): string;
+var
+  L: TLineaPedido;
+  Claves, Cuentas: array of Integer;
+  j, n, m, Clave, Hall, Tmp: Integer;
+  Html, Texto: string;
+begin
+  L := FLineas[k];
+  SetLength(Claves, 0);
+  SetLength(Cuentas, 0);
+  for j := 0 to High(FDisp) do
+  begin
+    if (FDisp[j].ProductoId <> L.Id) or EnLinea(k, FDisp[j].Id) then Continue;
+    Clave := Round(FDisp[j].Peso * 1000);
+    Hall := -1;
+    for m := 0 to High(Claves) do
+      if Claves[m] = Clave then Hall := m;
+    if Hall < 0 then
+    begin
+      SetLength(Claves, Length(Claves) + 1);
+      SetLength(Cuentas, Length(Cuentas) + 1);
+      Hall := High(Claves);
+      Claves[Hall] := Clave;
+      Cuentas[Hall] := 0;
+    end;
+    Inc(Cuentas[Hall]);
+  end;
+  for n := 0 to High(Claves) - 1 do
+    for m := 0 to High(Claves) - 1 - n do
+      if Claves[m] > Claves[m + 1] then
+      begin
+        Tmp := Claves[m]; Claves[m] := Claves[m + 1]; Claves[m + 1] := Tmp;
+        Tmp := Cuentas[m]; Cuentas[m] := Cuentas[m + 1]; Cuentas[m + 1] := Tmp;
+      end;
+
+  Html := '<div style="margin:-2px 0 10px;padding:10px;border:1px solid #33425e;border-radius:14px;'
+    + 'background:#0b1426;display:flex;flex-direction:column;gap:8px">';
+
+  if MalasEnLinea(k) > 0 then
+    Html := Html + '<div style="color:#fca5a5;font-size:12px">Alguna jaba ya no est&aacute; disponible. '
+      + 'Quita las rojas y elige otra de la lista.</div>';
+
+  Html := Html + '<div style="color:#93a0b6;font-size:12px">En tu pedido (toca para quitar)</div>'
+    + '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">';
+  for j := 0 to L.Jabas.length - 1 do
+  begin
+    Texto := Numero(PesoJaba(k, j), 3) + ' lb';
+    if Disponible(Integer(L.Jabas[j])) then
+      Html := Html + '<button type="button" style="' + EST_CHIP + EST_SEL + '" data-jdel="'
+        + IntToStr(Integer(L.Jabas[j])) + '" data-prod="' + IntToStr(L.Id) + '">' + Texto + ' &#10005;</button>'
+    else
+      Html := Html + '<button type="button" style="' + EST_CHIP + EST_MALA + '" data-jdel="'
+        + IntToStr(Integer(L.Jabas[j])) + '" data-prod="' + IntToStr(L.Id) + '">' + Texto
+        + ' &middot; no disp. &#10005;</button>';
+  end;
+  Html := Html + '</div>';
+
+  Html := Html + '<div style="color:#93a0b6;font-size:12px">Disponibles (toca para agregar)</div>';
+  if Length(Claves) = 0 then
+    Html := Html + '<div style="color:#93a0b6;font-size:12px">No hay m&aacute;s jabas disponibles.</div>'
+  else
+  begin
+    Html := Html + '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;'
+      + 'max-height:132px;overflow-y:auto">';
+    for m := 0 to High(Claves) do
+    begin
+      Texto := Numero(Claves[m] / 1000, 3) + ' lb';
+      if Cuentas[m] > 1 then Texto := Texto + ' &times;' + IntToStr(Cuentas[m]);
+      Html := Html + '<button type="button" style="' + EST_CHIP + '" data-jadd="' + IntToStr(L.Id)
+        + '" data-jw="' + IntToStr(Claves[m]) + '">' + Texto + '</button>';
+    end;
+    Html := Html + '</div>';
+  end;
+  Result := Html + '</div>';
+end;
+
 { ---------- pintado ---------- }
 
 procedure TForm17.PintarBeneficiarios;
@@ -412,7 +724,7 @@ procedure TForm17.PintarItems;
 var
   i: Integer;
   L: TLineaPedido;
-  Html, Id: string;
+  Html, Id, Etq: string;
 begin
   if Length(FLineas) = 0 then
   begin
@@ -431,7 +743,15 @@ begin
       + '<small>' + Miles(L.Precio) + ' CUP / ' + UnidadCorta(L.Unidad) + '</small></div>'
       + '<div class="fc-ir">';
     if L.Jabas <> nil then
-      Html := Html + '<div class="fc-step"><span>' + Numero(L.Cantidad, 2) + '</span></div>'
+    begin
+      // el peso total se ve como antes; tocarlo abre el panel de jabas
+      if MalasEnLinea(i) > 0 then
+        Html := Html + '<div class="fc-step" style="cursor:pointer;border-color:#ef4444" data-jtoggle="' + Id
+          + '"><span style="color:#fca5a5">' + Numero(L.Cantidad, 2) + '</span></div>'
+      else
+        Html := Html + '<div class="fc-step" style="cursor:pointer" data-jtoggle="' + Id
+          + '"><span>' + Numero(L.Cantidad, 2) + '</span></div>';
+    end
     else
       Html := Html + '<div class="fc-step">'
         + '<button type="button" data-op="-1" data-id="' + Id + '" aria-label="Restar">&minus;</button>'
@@ -441,6 +761,8 @@ begin
       + '<div class="fc-imp"><b>' + Miles(L.Cantidad * L.Precio) + '</b></div>'
       + '<button type="button" class="fc-del" data-del="' + Id + '" aria-label="Quitar">'
       + '<svg class="fc-i"><use href="#fc-i-trash"/></svg></button></div></div>';
+    if (L.Jabas <> nil) and (FAbierto = L.Id) then
+      Html := Html + PanelJabas(i);
   end;
   Fc('fcItems').innerHTML := Html;
 end;
@@ -577,6 +899,7 @@ procedure TForm17.Vaciar;
 begin
   SetLength(FLineas, 0);
   FIdPedido := '';
+  FAbierto := 0;
   GuardarCarrito;
   Repintar;
 end;
@@ -593,7 +916,7 @@ begin
     + 'Cliente: ' + TSession.UserName + #10;
   if B <> nil then
   begin
-          T := T + 'Beneficiario: ' + B.Nombre + #10 + 'Teléfono: ' + B.Telefono + #10;
+    T := T + 'Beneficiario: ' + B.Nombre + #10 + 'Teléfono: ' + B.Telefono + #10;
     if B.Carnet <> '' then T := T + 'Carnet: ' + B.Carnet + #10;
     T := T + 'Municipio: ' + B.Municipio + #10;
   end;
@@ -623,9 +946,20 @@ var
   R: TResultadoPedido;
   Items: TJSArray;
   It: TJSObject;
-  i: Integer;
+  i, k: Integer;
 begin
-    if FEnviando or (Length(FLineas) = 0) or (FBenId = 0) or (FEntrega = '') then Exit;
+  if FEnviando or (Length(FLineas) = 0) or (FBenId = 0) or (FEntrega = '') then Exit;
+
+  // si alguna jaba ya no existe, no se envía: se abre el panel para cambiarla
+  k := PrimeraNoDisponible;
+  if k >= 0 then
+  begin
+    FAbierto := FLineas[k].Id;
+    Repintar;
+    Aviso('Una jaba de ' + FLineas[k].Nombre + ' ya no está disponible. Cámbiala.');
+    Exit;
+  end;
+
   FEnviando := True;
   PintarTotales;
 
@@ -648,6 +982,8 @@ begin
   begin
     PintarTotales;
     Aviso(R.Error);
+    // otra persona se llevó una jaba: se recarga lo libre y se abre el panel
+    if Pos('ya no está disponible', R.Error) > 0 then CargarDisponibles;
     Exit;
   end;
 
@@ -659,6 +995,7 @@ begin
   Fc('fcModal').removeAttribute('hidden');
 
   FIdPedido := '';
+  FAbierto := 0;
   SetLength(FLineas, 0);
   GuardarCarrito;
   Repintar;
