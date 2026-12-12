@@ -13,6 +13,7 @@ type
     Unidad: string;
     Cantidad: Double;
     Precio: Double;
+       Jabas: TJSArray;
   end;
 
   TForm17 = class(TWebForm)
@@ -249,6 +250,9 @@ begin
       FLineas[i].Unidad := string(It['unidad']);
       FLineas[i].Cantidad := Double(It['cantidad']);
       FLineas[i].Precio := Double(It['precio']);
+           FLineas[i].Jabas := nil;
+      if not (isNull(It['jabas']) or isUndefined(It['jabas'])) then
+        FLineas[i].Jabas := TJSArray(It['jabas']);
     end;
   except
     SetLength(FLineas, 0);
@@ -257,9 +261,9 @@ end;
 
 procedure TForm17.GuardarCarrito;
 var
-  Items: TJSArray;
+  Items, A: TJSArray;
   It, Obj, O: TJSObject;
-  i: Integer;
+  i, j: Integer;
 begin
   Items := TJSArray.new;
   for i := 0 to High(FLineas) do
@@ -270,16 +274,26 @@ begin
     It['unidad'] := FLineas[i].Unidad;
     It['cantidad'] := FLineas[i].Cantidad;
     It['precio'] := FLineas[i].Precio;
+    if FLineas[i].Jabas <> nil then It['jabas'] := FLineas[i].Jabas;
     Items.push(It);
   end;
   Obj := TJSObject.new;
   Obj['items'] := Items;
   window.sessionStorage.setItem('carrito', TJSJSON.stringify(Obj));
-  // mantener sincronizado el carrito de la tienda
+
+  // mantener sincronizado el carrito de la tienda (cantidades y jabas)
   O := TJSObject.new;
+  A := TJSArray.new;
   for i := 0 to High(FLineas) do
-    O[IntToStr(FLineas[i].Id)] := FLineas[i].Cantidad;
+    if FLineas[i].Jabas <> nil then
+    begin
+      for j := 0 to FLineas[i].Jabas.length - 1 do
+        A.push(FLineas[i].Jabas[j]);
+    end
+    else
+      O[IntToStr(FLineas[i].Id)] := FLineas[i].Cantidad;
   window.localStorage.setItem('cf:tienda_cart', TJSJSON.stringify(O));
+  window.localStorage.setItem('cf:tienda_jabas', TJSJSON.stringify(A));
 end;
 
 function TForm17.IndiceLinea(Id: Integer): Integer;
@@ -415,10 +429,15 @@ begin
     Html := Html
       + '<div class="fc-it"><div class="fc-ii"><b>' + Esc(L.Nombre) + '</b>'
       + '<small>' + Miles(L.Precio) + ' CUP / ' + UnidadCorta(L.Unidad) + '</small></div>'
-      + '<div class="fc-ir"><div class="fc-step">'
-      + '<button type="button" data-op="-1" data-id="' + Id + '" aria-label="Restar">&minus;</button>'
-      + '<span>' + Numero(L.Cantidad, 2) + '</span>'
-      + '<button type="button" class="g" data-op="1" data-id="' + Id + '" aria-label="Sumar">+</button></div>'
+      + '<div class="fc-ir">';
+    if L.Jabas <> nil then
+      Html := Html + '<div class="fc-step"><span>' + Numero(L.Cantidad, 2) + '</span></div>'
+    else
+      Html := Html + '<div class="fc-step">'
+        + '<button type="button" data-op="-1" data-id="' + Id + '" aria-label="Restar">&minus;</button>'
+        + '<span>' + Numero(L.Cantidad, 2) + '</span>'
+        + '<button type="button" class="g" data-op="1" data-id="' + Id + '" aria-label="Sumar">+</button></div>';
+    Html := Html
       + '<div class="fc-imp"><b>' + Miles(L.Cantidad * L.Precio) + '</b></div>'
       + '<button type="button" class="fc-del" data-del="' + Id + '" aria-label="Quitar">'
       + '<svg class="fc-i"><use href="#fc-i-trash"/></svg></button></div></div>';
@@ -526,6 +545,7 @@ var
 begin
   k := IndiceLinea(Id);
   if k < 0 then Exit;
+  if FLineas[k].Jabas <> nil then Exit;
   if FLineas[k].Unidad = 'lb' then Paso := 0.5 else Paso := 1;
   V := R2(FLineas[k].Cantidad + Signo * Paso);
   if V <= 0 then
@@ -615,6 +635,7 @@ begin
     It := TJSObject.new;
     It['producto_id'] := FLineas[i].Id;
     It['cantidad'] := FLineas[i].Cantidad;
+    if FLineas[i].Jabas <> nil then It['jabas'] := FLineas[i].Jabas;
     Items.push(It);
   end;
   if FIdPedido = '' then FIdPedido := NuevoUuid;

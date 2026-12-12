@@ -57,13 +57,15 @@ begin
     Result := 'Sin conexión. Necesitas internet para enviar el pedido.'
   else if Pos('Stock insuficiente', M) > 0 then
     Result := M + '. Baja la cantidad o quítalo del pedido.'
+  else if Pos('ya no está disponible', M) > 0 then
+    Result := M + '. Vuelve a la tienda y elígela de nuevo.'
   else if Pos('producto no disponible', M) > 0 then
     Result := 'Un producto ya no está disponible. Revisa tu carrito.'
   else if Pos('beneficiario inválido', M) > 0 then
     Result := 'Elige un beneficiario válido.'
   else if Pos('no autorizado', M) > 0 then
     Result := 'Tu cuenta no puede hacer pedidos.'
-      else if Pos('tipo de entrega no disponible', M) > 0 then
+  else if Pos('tipo de entrega no disponible', M) > 0 then
     Result := 'Ese tipo de entrega no está disponible ahora. Elige otro.'
   else
     case R.Status of

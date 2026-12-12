@@ -93,6 +93,8 @@ type
     class function CargarProductos: TResultadoProductos;
     [async]
     class function CargarTop: TResultadoTop;
+        [async]
+    class function CargarJabas: TResultadoJabas;
     [async]
     class function CargarOrdenes: TResultadoOrdenes;
   end;
@@ -267,6 +269,36 @@ begin
   SetLength(Result.Ids, Arr.length);
   for i := 0 to Arr.length - 1 do
     Result.Ids[i] := Integer(TJSObject(Arr[i])['producto_id']);
+  Result.Ok := True;
+end;
+
+// Jabas disponibles para la tienda (función obtener_jabas_tienda, sin vender)
+class function TTiendaService.CargarJabas: TResultadoJabas;
+var
+  R: TApiResponse;
+  Arr: TJSArray;
+  O: TJSObject;
+  J: TJaba;
+  i: Integer;
+begin
+  Result := TResultadoJabas.Create;
+  R := await(TApiResponse, THttp.Send('GET', '/rest/v1/rpc/obtener_jabas_tienda', '', TSession.Token));
+  if not R.Ok then
+  begin
+    Result.Error := MsgError(R);
+    Exit;
+  end;
+  Arr := TJSArray(TJSJSON.parse(R.Body));
+  SetLength(Result.Items, Arr.length);
+  for i := 0 to Arr.length - 1 do
+  begin
+    O := TJSObject(Arr[i]);
+    J := TJaba.Create;
+    J.Id := Integer(O['id']);
+    J.ProductoId := Integer(O['producto_id']);
+    J.Peso := NumeroJS(O['peso']);
+    Result.Items[i] := J;
+  end;
   Result.Ok := True;
 end;
 

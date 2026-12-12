@@ -49,6 +49,7 @@ var EXTRA_URLS = [
   "fReportes.html",
   "fSecciones.html",
   "fAdminPedidos.html",
+  "fRegistro.html",
   "fTasas.html"
 ];
 

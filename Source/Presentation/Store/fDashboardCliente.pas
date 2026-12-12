@@ -2,7 +2,7 @@ unit fDashboardCliente;
 
 // Tienda del cliente (ruta #/tienda). HTML: fDashboardCliente.html. Estilos: tienda.css (prefijo tc-).
 // Lee  obtener_productos_tienda y la tabla carteles (uTiendaService).
-// El carrito vive en el equipo ('cf:tienda_cart'): sumar y quitar no toca la BD.
+// El carrito vive en el equipo ('cf:tienda_cart', 'cf:tienda_jabas'): sumar y quitar no toca la BD.
 
 interface
 
@@ -44,6 +44,8 @@ type
     FSecciones: array of TSeccion;
     FProductos: array of TProducto;
     FQ: array of Double;                       // cantidad en el carrito (mismo orden que FProductos)
+    FJabas: array of TJaba;                    // jabas disponibles (sin vender) de todos los productos
+    FJabaSel: array of Boolean;                // jaba elegida para el carrito (mismo orden que FJabas)
     FSeccionId: Integer;                       // 0 = todos, -1 = lista de deseos
     FBusqueda: string;
     FTop: TEnteros;                            // ids de "Más vendidos"
@@ -56,6 +58,14 @@ type
     procedure CargarCarteles;
     function IndiceDe(Id: Integer): Integer;
     function TonoDe(SeccionId: Integer): Integer;
+    function TieneJabas(ProductoId: Integer): Boolean;
+    function IndiceJaba(Id: Integer): Integer;
+    procedure RecalcularJabas(ProductoId: Integer);
+    procedure LimpiarJabas(ProductoId: Integer);
+    procedure AlternarJaba(Id: Integer);
+    procedure ElegirJaba(ProductoId, Clave: Integer);
+    procedure PonerJabas(Card: TJSElement; ProductoId: Integer);
+    procedure RestaurarJabas;
     procedure GuardarCarrito;
     procedure RestaurarCarrito;
     function Ajuste(const Clave, Defecto: string): string;
@@ -417,6 +427,8 @@ begin
     Id := 0;
 
   if (Ac = 'mas') or (Ac = 'menos') or (Ac = 'quitar') then F.Accionar(Id, Ac)
+  else if Ac = 'jaba' then F.ElegirJaba(Id, StrToIntDef(string(El.getAttribute('data-jabaw')), 0))
+  else if Ac = 'jabaquitar' then F.AlternarJaba(StrToIntDef(string(El.getAttribute('data-jabaid')), 0))
   else if Ac = 'deseo' then F.AlternarDeseo(Id)
   else if Ac = 'zoom' then F.Zoom(Id)
   else if Ac = 'seccion' then F.FiltrarSeccion(StrToIntDef(string(El.getAttribute('data-seccion')), 0))
@@ -498,6 +510,7 @@ procedure TForm15.Cargar;
 var
   RS: TResultadoSecciones;
   RP: TResultadoProductos;
+  RJ: TResultadoJabas;
   i: Integer;
 begin
   Por('ccGrid').innerHTML := '<div class="tc-vacio">Cargando productos...</div>';
@@ -518,13 +531,27 @@ begin
     Exit;
   end;
 
+  // jabas disponibles (si falla, los productos se venden por libra normal)
+    RJ := await(TResultadoJabas, TTiendaService.CargarJabas);
+  if TShell.Actual <> Self then Exit;
+
   FSecciones := RS.Items;
   FProductos := RP.Items;
   SetLength(FQ, Length(FProductos));
   for i := 0 to High(FQ) do
     FQ[i] := 0;
+
+  if RJ.Ok then
+    FJabas := RJ.Items
+  else
+    SetLength(FJabas, 0);
+  SetLength(FJabaSel, Length(FJabas));
+  for i := 0 to High(FJabaSel) do
+    FJabaSel[i] := False;
+
   FSeccionId := 0;
   RestaurarCarrito;
+  RestaurarJabas;
   PintarFiltros;
   Repintar;
   CargarTop;
@@ -584,18 +611,200 @@ begin
     end;
 end;
 
+{ ---------- jabas ---------- }
+
+function TForm15.TieneJabas(ProductoId: Integer): Boolean;
+var
+  j: Integer;
+begin
+  Result := False;
+  for j := 0 to High(FJabas) do
+    if FJabas[j].ProductoId = ProductoId then
+    begin
+      Result := True;
+      Exit;
+    end;
+end;
+
+function TForm15.IndiceJaba(Id: Integer): Integer;
+var
+  j: Integer;
+begin
+  Result := -1;
+  for j := 0 to High(FJabas) do
+    if FJabas[j].Id = Id then
+    begin
+      Result := j;
+      Exit;
+    end;
+end;
+
+// La cantidad del producto es la suma de los pesos de las jabas elegidas
+procedure TForm15.RecalcularJabas(ProductoId: Integer);
+var
+  j, k: Integer;
+  Suma: Double;
+begin
+  k := IndiceDe(ProductoId);
+  if k < 0 then Exit;
+  Suma := 0;
+  for j := 0 to High(FJabas) do
+    if (FJabas[j].ProductoId = ProductoId) and FJabaSel[j] then
+      Suma := Suma + FJabas[j].Peso;
+  FQ[k] := Round(Suma * 1000) / 1000;
+end;
+
+// ProductoId = 0: todas
+procedure TForm15.LimpiarJabas(ProductoId: Integer);
+var
+  j, k: Integer;
+begin
+  for j := 0 to High(FJabas) do
+    if (ProductoId = 0) or (FJabas[j].ProductoId = ProductoId) then
+    begin
+      FJabaSel[j] := False;
+      k := IndiceDe(FJabas[j].ProductoId);
+      if k >= 0 then FQ[k] := 0;
+    end;
+end;
+
+// Quita (o pone) una jaba concreta
+procedure TForm15.AlternarJaba(Id: Integer);
+var
+  j: Integer;
+begin
+  j := IndiceJaba(Id);
+  if j < 0 then Exit;
+  FJabaSel[j] := not FJabaSel[j];
+  RecalcularJabas(FJabas[j].ProductoId);
+  RefrescarTarjetas(FJabas[j].ProductoId);
+  PintarCarrito;
+  GuardarCarrito;
+end;
+
+// Agrega al carrito la primera jaba libre de ese peso (Clave = peso x 1000)
+procedure TForm15.ElegirJaba(ProductoId, Clave: Integer);
+var
+  j: Integer;
+begin
+  for j := 0 to High(FJabas) do
+    if (FJabas[j].ProductoId = ProductoId) and (not FJabaSel[j])
+      and (Round(FJabas[j].Peso * 1000) = Clave) then
+    begin
+      FJabaSel[j] := True;
+      RecalcularJabas(ProductoId);
+      RefrescarTarjetas(ProductoId);
+      PintarCarrito;
+      GuardarCarrito;
+      Aviso('Agregado al carrito');
+      Exit;
+    end;
+end;
+
+// Chips de la tarjeta: primero las jabas ya en el carrito (tocar = quitar),
+// luego un chip por peso disponible con cuántas quedan. Se ven 4 y el resto en scroll.
+procedure TForm15.PonerJabas(Card: TJSElement; ProductoId: Integer);
+var
+  Ctl: TJSElement;
+  Claves, Cuentas: array of Integer;
+  j, k, n, Clave, Hallado, Tmp: Integer;
+  Html, Texto: string;
+begin
+  Ctl := Card.querySelector('.tc-ctl');
+  if Ctl = nil then Exit;
+
+  SetLength(Claves, 0);
+  SetLength(Cuentas, 0);
+  for j := 0 to High(FJabas) do
+  begin
+    if (FJabas[j].ProductoId <> ProductoId) or FJabaSel[j] then Continue;
+    Clave := Round(FJabas[j].Peso * 1000);
+    Hallado := -1;
+    for k := 0 to High(Claves) do
+      if Claves[k] = Clave then Hallado := k;
+    if Hallado < 0 then
+    begin
+      SetLength(Claves, Length(Claves) + 1);
+      SetLength(Cuentas, Length(Cuentas) + 1);
+      Hallado := High(Claves);
+      Claves[Hallado] := Clave;
+      Cuentas[Hallado] := 0;
+    end;
+    Inc(Cuentas[Hallado]);
+  end;
+
+  // de menor a mayor peso
+  for n := 0 to High(Claves) - 1 do
+    for k := 0 to High(Claves) - 1 - n do
+      if Claves[k] > Claves[k + 1] then
+      begin
+        Tmp := Claves[k]; Claves[k] := Claves[k + 1]; Claves[k + 1] := Tmp;
+        Tmp := Cuentas[k]; Cuentas[k] := Cuentas[k + 1]; Cuentas[k + 1] := Tmp;
+      end;
+
+  // 2 columnas, alto para 2 filas (4 chips); si hay más, se desliza
+  Html := '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;'
+    + 'max-height:84px;overflow-y:auto;align-content:start;margin-top:8px">';
+
+  // jabas ya en el carrito
+  for j := 0 to High(FJabas) do
+    if (FJabas[j].ProductoId = ProductoId) and FJabaSel[j] then
+      Html := Html + '<button class="tc-chip on" type="button" data-ac="jabaquitar" data-jabaid="'
+        + IntToStr(FJabas[j].Id) + '">' + Numero(FJabas[j].Peso, 3) + ' lb &#10005;</button>';
+
+  // jabas disponibles por peso
+  for k := 0 to High(Claves) do
+  begin
+    Texto := Numero(Claves[k] / 1000, 3) + ' lb';
+    if Cuentas[k] > 1 then
+      Texto := Texto + ' &times;' + IntToStr(Cuentas[k]);
+    Html := Html + '<button class="tc-chip" type="button" data-ac="jaba" data-jabaw="'
+      + IntToStr(Claves[k]) + '">' + Texto + '</button>';
+  end;
+  Html := Html + '</div>';
+  Ctl.innerHTML := Html;
+end;
+
+// Recupera las jabas elegidas guardadas en el equipo
+procedure TForm15.RestaurarJabas;
+var
+  Txt: string;
+  A: TJSArray;
+  j, m: Integer;
+begin
+  Txt := string(window.localStorage.getItem('cf:tienda_jabas'));
+  if (Txt = '') or (Txt = 'null') then Exit;
+  try
+    A := TJSArray(TJSJSON.parse(Txt));
+    for j := 0 to A.length - 1 do
+    begin
+      m := IndiceJaba(Integer(A[j]));
+      if m >= 0 then FJabaSel[m] := True;
+    end;
+    for j := 0 to High(FJabas) do
+      if FJabaSel[j] then RecalcularJabas(FJabas[j].ProductoId);
+  except
+  end;
+end;
+
 { ---------- carrito (en el equipo) ---------- }
 
 procedure TForm15.GuardarCarrito;
 var
   O: TJSObject;
-  i: Integer;
+  A: TJSArray;
+  i, j: Integer;
 begin
   O := TJSObject.new;
   for i := 0 to High(FProductos) do
-    if FQ[i] > 0 then
+    if (FQ[i] > 0) and (not TieneJabas(FProductos[i].Id)) then
       O[IntToStr(FProductos[i].Id)] := FQ[i];
   window.localStorage.setItem('cf:tienda_cart', TJSJSON.stringify(O));
+
+  A := TJSArray.new;
+  for j := 0 to High(FJabas) do
+    if FJabaSel[j] then A.push(FJabas[j].Id);
+  window.localStorage.setItem('cf:tienda_jabas', TJSJSON.stringify(A));
 end;
 
 // Recupera el carrito guardado; si un producto ya no existe o tiene menos stock, se ajusta
@@ -611,7 +820,8 @@ begin
   try
     O := TJSObject(TJSJSON.parse(Txt));
     for i := 0 to High(FProductos) do
-      if not isUndefined(O[IntToStr(FProductos[i].Id)]) then
+      if (not TieneJabas(FProductos[i].Id)) and
+         (not isUndefined(O[IntToStr(FProductos[i].Id)])) then
       begin
         V := Double(O[IntToStr(FProductos[i].Id)]);
         if V > FProductos[i].Stock then V := FProductos[i].Stock;
@@ -628,6 +838,21 @@ var
 begin
   i := IndiceDe(Id);
   if i < 0 then Exit;
+
+  // productos con jabas: lo único que se hace aquí es quitarlos
+  if TieneJabas(Id) then
+  begin
+    if Accion = 'quitar' then
+    begin
+      LimpiarJabas(Id);
+      Aviso('Producto quitado');
+      RefrescarTarjetas(Id);
+      PintarCarrito;
+      GuardarCarrito;
+    end;
+    Exit;
+  end;
+
   if Accion = 'mas' then
   begin
     V := R2(FQ[i] + Paso(FProductos[i]));
@@ -662,6 +887,7 @@ var
 begin
   for i := 0 to High(FQ) do
     FQ[i] := 0;
+  LimpiarJabas(0);
   RefrescarTarjetas(0);
   PintarCarrito;
   GuardarCarrito;
@@ -670,8 +896,9 @@ end;
 
 procedure TForm15.Pagar;
 var
-  i: Integer;
+  i, j: Integer;
   Items: TJSArray;
+  A: TJSArray;
   It, Obj: TJSObject;
 begin
   Items := TJSArray.new;
@@ -684,6 +911,14 @@ begin
       It['unidad'] := UnidadDe(FProductos[i]);   // 'lb' | 'paq' | 'u'
       It['cantidad'] := FQ[i];
       It['precio'] := FProductos[i].Precio;
+      if TieneJabas(FProductos[i].Id) then
+      begin
+        A := TJSArray.new;
+        for j := 0 to High(FJabas) do
+          if FJabaSel[j] and (FJabas[j].ProductoId = FProductos[i].Id) then
+            A.push(FJabas[j].Id);
+        It['jabas'] := A;
+      end;
       Items.push(It);
     end;
   if Items.length = 0 then Exit;
@@ -909,34 +1144,44 @@ end;
 function TForm15.CrearTarjeta(i: Integer): TJSElement;
 var
   P: TProducto;
-  Card, Ph, Ctl, Molde: TJSElement;
+  Card, Ph: TJSElement;
   Precio: string;
 begin
   P := FProductos[i];
-    Card := Clonar('tplProductoT');
-    Card.setAttribute('data-id', IntToStr(P.Id));
-    Ph := Card.querySelector('.tc-ph');
-    Ph.setAttribute('data-tono', IntToStr(TonoDe(P.SeccionId)));
-    PonerFoto(Ph, P.FotoUrl);
-    PonerTexto(Card, '.tc-un', UnidadDe(P));
-    PonerTexto(Card, '.tc-nombre', P.Nombre);
+  Card := Clonar('tplProductoT');
+  Card.setAttribute('data-id', IntToStr(P.Id));
+  Ph := Card.querySelector('.tc-ph');
+  Ph.setAttribute('data-tono', IntToStr(TonoDe(P.SeccionId)));
+  PonerFoto(Ph, P.FotoUrl);
+  PonerTexto(Card, '.tc-un', UnidadDe(P));
+  PonerTexto(Card, '.tc-nombre', P.Nombre);
+  if TieneJabas(P.Id) then
+    PonerTexto(Card, '.tc-detalle', 'Por jaba - elija las que desee')
+  else
     PonerTexto(Card, '.tc-detalle', DetalleDe(P));
-    Precio := Miles(P.Precio) + ' CUP';
-    if P.TipoVenta = 'peso' then Precio := Precio + '/lb';
-    PonerTexto(Card, '.tc-precio', Precio);
-    PonerClase(Card.querySelector('.tc-wish-btn'), 'tc-liked', EsDeseo(P.Id));
+  Precio := Miles(P.Precio) + ' CUP';
+  if P.TipoVenta = 'peso' then Precio := Precio + '/lb';
+  PonerTexto(Card, '.tc-precio', Precio);
+  PonerClase(Card.querySelector('.tc-wish-btn'), 'tc-liked', EsDeseo(P.Id));
 
   PonerControl(Card, i);
   Result := Card;
 end;
 
-// Pone en la tarjeta "Agregar" o el selector de cantidad, según lo que haya en el carrito
+// Pone en la tarjeta los chips de jabas, "Agregar" o el selector de cantidad
 procedure TForm15.PonerControl(Card: TJSElement; i: Integer);
 var
   Ctl, Molde: TJSElement;
 begin
   Ctl := Card.querySelector('.tc-ctl');
   if Ctl = nil then Exit;
+
+  if TieneJabas(FProductos[i].Id) then
+  begin
+    PonerJabas(Card, FProductos[i].Id);
+    Exit;
+  end;
+
   Ctl.innerHTML := '';
   if FQ[i] > 0 then
   begin
@@ -948,7 +1193,7 @@ begin
     Ctl.appendChild(Clonar('tplAgregarT'));
 end;
 
-// Cambia SOLO el selector de cantidad de las tarjetas ya pintadas (Id = 0: todas).
+// Cambia SOLO el control de las tarjetas ya pintadas (Id = 0: todas).
 // Las tarjetas y sus fotos no se vuelven a crear, así no hay parpadeo.
 procedure TForm15.RefrescarTarjetas(Id: Integer);
 var
@@ -986,8 +1231,7 @@ procedure TForm15.PintarProductos;
 var
   i, N, k: Integer;
   P: TProducto;
-  Card, Ph, Ctl, Molde: TJSElement;
-  Precio, Titulo: string;
+  Titulo: string;
 begin
   Ocultar('ccCats', FSeccionId <> -2);
   Ocultar('ccGrid', FSeccionId = -2);
@@ -1054,6 +1298,9 @@ begin
     PonerTexto(Fila, '.tc-sub', Numero(FQ[i], 2) + ' x ' + Miles(FProductos[i].Precio) + ' = '
       + Miles(FQ[i] * FProductos[i].Precio) + ' CUP');
     PonerTexto(Fila, '.tc-q', Numero(FQ[i], 2));
+    // con jabas la cantidad sale de las jabas elegidas: sin +/-
+    if TieneJabas(FProductos[i].Id) then
+      Fila.querySelector('.tc-cd-step').setAttribute('hidden', '');
     Por('ccCdLista').appendChild(Fila);
   end;
 

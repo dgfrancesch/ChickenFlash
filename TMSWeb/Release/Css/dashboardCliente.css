@@ -342,3 +342,9 @@ html:has(body.tc-body){scrollbar-gutter:stable}
 .tc-hero--claro .tc-hero-txt b{color:#111827}
 .tc-hero--claro .tc-hero-txt small{color:#374151}
 .tc-hero--claro .tc-tag{background:rgba(0,0,0,.08);color:#92400e}
+
+/* chips de jabas dentro de la tarjeta */
+.tc-ctl .tc-chip{flex:none;width:100%;padding:7px 4px;font-size:12px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.tc-ctl .tc-chip.on{background:var(--gold);border-color:var(--gold);color:#1a1300}
+.tc-ctl{min-height:0}
+.tc-ctl:has(.tc-chip){min-height:84px}
