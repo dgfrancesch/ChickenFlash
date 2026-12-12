@@ -225,3 +225,63 @@
   .aj-o1,.aj-o2,.aj-o3,.aj-o4{order:0}
   .aj-panel > .aj-out{grid-column:1 / -1;order:0}
 }
+
+/* vista previa del banner */
+.aj-pv{border:1.5px solid #33425e;border-radius:16px;padding:12px;min-height:104px;display:flex;align-items:center;
+  justify-content:space-between;gap:10px;background:linear-gradient(135deg,#1e2e4a,#152038);color:#f1f5fb;overflow:hidden}
+.aj-pv-txt{flex:1;min-width:0}
+.aj-pv-tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;
+  background:rgba(234,179,8,.16);color:#eab308;margin-bottom:4px}
+.aj-pv-tit{display:block;font-size:15px;line-height:1.2;font-weight:800;overflow-wrap:anywhere}
+.aj-pv-sub{display:block;font-size:11px;opacity:.75;margin-top:3px;line-height:1.3;overflow-wrap:anywhere}
+.aj-pv-img{width:64px;height:76px;border-radius:10px;object-fit:cover;flex:none;border:1px solid rgba(255,255,255,.2)}
+.aj-pv-img[hidden]{display:none}
+.aj-pv.claro{color:#111827}
+.aj-pv.claro .aj-pv-tag{background:rgba(0,0,0,.08);color:#92400e}
+
+/* colores y foto */
+.aj-colors{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.aj-color{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:700}
+.aj-color span{opacity:.7}
+.aj-color input[type=color]{width:100%;height:38px;padding:2px;border-radius:10px;cursor:pointer;
+  border:1px solid rgba(127,140,160,.45);background:rgba(127,140,160,.08)}
+.aj-link{align-self:flex-start;font-size:12px;font-weight:700;color:#ca8a04;text-decoration:underline}
+.aj-photo{display:flex;gap:8px}
+.aj-photo .aj-act.del{flex:none;width:auto;padding:0 14px}
+.aj-dot{width:14px;height:14px;border-radius:50%;border:2px solid;flex:none;display:inline-block;align-self:center}
+
+/* el modal puede ser más alto que la pantalla: que centre sin cortar la parte de arriba */
+.aj-mw{display:flex;overflow-y:auto}
+.aj-modal{margin:auto}
+
+/* Overlay: arranca arriba, con un margen */
+.aj-mw{
+  inset:0;
+  z-index:1000002;
+  padding:16px;
+  align-items:flex-start;
+}
+
+/* Modal más bajo: termina justo encima de la barra inferior y hace scroll por dentro */
+.aj-modal{
+  margin:0 auto;
+  max-height:calc(100dvh - var(--sh-nav-h,60px) - var(--sh-pie-h,26px) - 32px);
+  overflow-y:auto;
+  overscroll-behavior:contain;
+}
+
+/* CLAVE: nada dentro del modal se encoge, así hay scroll en vez de aplastarse */
+.aj-modal > *{flex-shrink:0}
+
+/* Cabecera fija para que el título y la X no se pierdan */
+.aj-modal .aj-mhd{
+  position:sticky;top:-14px;z-index:2;
+  margin:-14px -14px 0;padding:14px;
+  background:var(--card);
+}
+
+@media (min-width:900px){
+  .aj-modal .aj-mhd{top:-18px;margin:-18px -20px 0;padding:18px 20px}
+}
+/* el aviso "guardado" también por encima */
+.aj-toast{z-index:1000003}

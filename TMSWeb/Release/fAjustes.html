@@ -1,4 +1,4 @@
-<div class="aj" id="ajRoot">
+﻿<div class="aj" id="ajRoot">
   <div class="aj-app">
     <header class="aj-top">
       <button class="aj-back" type="button" data-aj="atras" aria-label="Atr&aacute;s"><svg class="aj-i" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
@@ -169,13 +169,23 @@
       </div>
     </div>
 
-    <!-- Modal: adicionar banner -->
+        <!-- Modal: adicionar / editar banner -->
     <div class="aj-mw" id="ajBanModal" data-aj="fondo" hidden>
       <div class="aj-grp aj-modal">
         <div class="aj-mhd">
-          <b>Adicionar banner</b>
+          <b id="ajBanModalTit">Adicionar banner</b>
           <button type="button" class="aj-x" data-aj="cerrar" aria-label="Cerrar">&#10005;</button>
         </div>
+
+        <div class="aj-pv" id="ajBanVista">
+          <div class="aj-pv-txt">
+            <span class="aj-pv-tag">Promo</span>
+            <b class="aj-pv-tit">T&iacute;tulo del banner</b>
+            <small class="aj-pv-sub">Subt&iacute;tulo del banner</small>
+          </div>
+          <img class="aj-pv-img" alt="" hidden>
+        </div>
+
         <label class="aj-field"><span>Etiqueta</span>
           <select id="ajBanTag">
             <option value="Promo">Promo</option>
@@ -190,6 +200,21 @@
         <label class="aj-field"><span>Subt&iacute;tulo</span>
           <input id="ajBanSub" type="text" maxlength="140" placeholder="Ej: Entrega el mismo d&iacute;a en toda La Habana">
         </label>
+
+        <div class="aj-colors">
+          <label class="aj-color"><span>Fondo (inicio)</span><input type="color" id="ajBanC1" value="#1e2e4a"></label>
+          <label class="aj-color"><span>Fondo (final)</span><input type="color" id="ajBanC2" value="#152038"></label>
+          <label class="aj-color"><span>Borde</span><input type="color" id="ajBanC3" value="#33425e"></label>
+        </div>
+        <button type="button" class="aj-link" data-aj="bancolordef">Restablecer colores</button>
+
+        <div class="aj-photo">
+          <button type="button" class="aj-act" data-aj="banfoto">Elegir foto</button>
+          <button type="button" class="aj-act del" data-aj="banquitarfoto" aria-label="Quitar foto">Quitar</button>
+        </div>
+        <input type="file" id="ajBanFoto" accept="image/*" hidden>
+        <small class="aj-hint">La foto va a la derecha del banner. Mejor vertical o cuadrada: se recorta para llenar el espacio.</small>
+
         <button type="button" class="aj-gold" data-aj="banguardar">Guardar banner</button>
       </div>
     </div>

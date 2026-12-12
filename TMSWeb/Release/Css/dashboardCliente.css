@@ -337,3 +337,8 @@ html:has(body.tc-body){scrollbar-gutter:stable}
 .tc-wa{background:#149447;color:#fff;font-size:15px}
 .tc-wa:active{filter:brightness(1.12)}
 .tc-app svg.tc-wa-i{width:22px;height:22px;fill:currentColor;stroke:none}
+
+/* banner con fondo claro: texto oscuro */
+.tc-hero--claro .tc-hero-txt b{color:#111827}
+.tc-hero--claro .tc-hero-txt small{color:#374151}
+.tc-hero--claro .tc-tag{background:rgba(0,0,0,.08);color:#92400e}

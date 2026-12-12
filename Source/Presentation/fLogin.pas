@@ -49,6 +49,8 @@ end;
 
 procedure TForm1.WebFormCreate(Sender: TObject);
 begin
+//  titulo.Caption := 'Chicken Flash';
+//  lnkOlvide.Caption := '¿Olvidaste tu Contraseña?';
   PonerPie('footer');
 end;
 
