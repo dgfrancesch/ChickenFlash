@@ -51,12 +51,20 @@ const
   I_EYEOFF = '<svg class="aj-i" viewBox="0 0 24 24"><path d="M17.9 17.9A10.1 10.1 0 0112 20C5 20 1 12 1 12a18.4 18.4 0 015.1-5.9M9.9 4.2A9.1 9.1 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.2 3.2M1 1l22 22"/></svg>';
   I_EDIT   = '<svg class="aj-i" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>';
   I_TRASH  = '<svg class="aj-i" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>';
+    // colores por defecto de los banners
+  C1_PROMO = '#1e2e4a';  C2_PROMO = '#152038';  CB_PROMO = '#33425e';
+  C1_REM   = '#2a1420';  C2_REM   = '#16223a';  CB_REM   = '#6b2a37';
 
 var
   GTimer: NativeInt;
   GBan: array of TCartelAdm;
   GFaq: array of TFaqAdm;
   GFaqEdit: Integer;              // 0 = pregunta nueva
+    GBanEdit: Integer;              // 0 = banner nuevo
+  GBanImg: string;                // URL de la foto guardada ('' = sin foto)
+  GBanBlob: TJSObject;            // foto nueva ya reducida (se sube al guardar)
+  GBanPrev: string;               // URL local de esa foto, para la vista previa
+  GGuardandoBan: Boolean;
 
 { ---------- utilidades ---------- }
 
@@ -125,6 +133,61 @@ function Confirmar(const Msg: string): Boolean;
 begin
   asm
     Result = window.confirm(Msg);
+  end;
+end;
+
+// Reduce la foto (lado máximo) y la pasa a JPEG; devuelve una promesa con el Blob
+function ReducirImagen(Archivo: TJSObject; Lado: Integer): TJSPromise;
+begin
+  asm
+    Result = new Promise(function (ok, fail) {
+      var img = new Image();
+      var url = URL.createObjectURL(Archivo);
+      img.onload = function () {
+        var w = img.naturalWidth, h = img.naturalHeight;
+        var k = Math.min(1, Lado / Math.max(w, h));
+        var c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(w * k));
+        c.height = Math.max(1, Math.round(h * k));
+        var x = c.getContext('2d');
+        x.fillStyle = '#ffffff';                       // un PNG transparente queda sobre blanco
+        x.fillRect(0, 0, c.width, c.height);
+        x.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        c.toBlob(function (b) { if (b) { ok(b); } else { fail(new Error('blob')); } }, 'image/jpeg', 0.85);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); fail(new Error('img')); };
+      img.src = url;
+    });
+  end;
+end;
+
+// Vista previa del banner en el modal: colores, textos y foto
+procedure VistaBanner;
+var
+  U: string;
+begin
+  if GBanBlob <> nil then U := GBanPrev else U := GBanImg;
+  asm
+    var g = function (id) { var e = document.getElementById(id); return e ? e.value : ''; };
+    var p = document.getElementById('ajBanVista');
+    if (p) {
+      var c1 = g('ajBanC1'), c2 = g('ajBanC2');
+      var lum = function (h) {
+        var m = /^#([0-9a-f]{6})$/i.exec(h);
+        if (!m) { return 0; }
+        var n = parseInt(m[1], 16);
+        return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+      };
+      p.style.background = 'linear-gradient(135deg,' + c1 + ',' + c2 + ')';
+      p.style.borderColor = g('ajBanC3');
+      p.classList.toggle('claro', (lum(c1) + lum(c2)) / 2 > 0.6);
+      p.querySelector('.aj-pv-tag').textContent = g('ajBanTag');
+      p.querySelector('.aj-pv-tit').textContent = g('ajBanTit') || 'Título del banner';
+      p.querySelector('.aj-pv-sub').textContent = g('ajBanSub') || 'Subtítulo del banner';
+      var im = p.querySelector('.aj-pv-img');
+      if (U) { im.src = U; im.hidden = false; } else { im.removeAttribute('src'); im.hidden = true; }
+    }
   end;
 end;
 
@@ -292,7 +355,11 @@ begin
     else
       H := H + '<article class="aj-card off" data-id="' + IntToStr(C.Id) + '">';
     H := H + '<div class="aj-badges"><span class="aj-pill ord">#' + IntToStr(i + 1) + '</span>';
+    if C.Fondo1 <> '' then
+      H := H + '<span class="aj-dot" style="background:linear-gradient(135deg,' + Esc(C.Fondo1) + ','
+        + Esc(C.Fondo2) + ');border-color:' + Esc(C.Borde) + '"></span>';
     if C.Etiqueta <> '' then H := H + '<span class="aj-pill">' + Esc(C.Etiqueta) + '</span>';
+    if C.ImagenUrl <> '' then H := H + '<span class="aj-pill ord">Foto</span>';
     if C.Activo then
       H := H + '<span class="aj-pill vis">Visible</span>'
     else
@@ -311,7 +378,8 @@ begin
       H := H + '<button type="button" class="aj-act" data-aj="banvis">' + I_EYEOFF + 'Ocultar</button>'
     else
       H := H + '<button type="button" class="aj-act" data-aj="banvis">' + I_EYE + 'Mostrar</button>';
-    H := H + '<button type="button" class="aj-act del" data-aj="bandel" aria-label="Eliminar banner">'
+    H := H + '<button type="button" class="aj-act" data-aj="banedit">' + I_EDIT + 'Editar</button>'
+      + '<button type="button" class="aj-act del" data-aj="bandel" aria-label="Eliminar banner">'
       + I_TRASH + '</button></div></article>';
   end;
   El('ajBanList').innerHTML := H;
@@ -559,11 +627,111 @@ begin
   CargarBanners;
 end;
 
-procedure AbrirBanner;
+procedure ColoresPorDefecto;
 begin
-  PonerTexto('ajBanTag', 'Promo');
-  PonerTexto('ajBanTit', '');
-  PonerTexto('ajBanSub', '');
+  if Valor('ajBanTag') = 'Remesas' then
+  begin
+    PonerTexto('ajBanC1', C1_REM);
+    PonerTexto('ajBanC2', C2_REM);
+    PonerTexto('ajBanC3', CB_REM);
+  end
+  else
+  begin
+    PonerTexto('ajBanC1', C1_PROMO);
+    PonerTexto('ajBanC2', C2_PROMO);
+    PonerTexto('ajBanC3', CB_PROMO);
+  end;
+  VistaBanner;
+end;
+
+// La foto se reduce y se pasa a JPEG al elegirla; se sube al guardar el banner
+[async]
+procedure ElegirFoto;
+var
+  Archivo, Blob: TJSObject;
+  Url: string;
+begin
+  asm
+    var e = document.getElementById('ajBanFoto');
+    Archivo = (e && e.files && e.files.length) ? e.files[0] : null;
+  end;
+  if Archivo = nil then Exit;
+  try
+    Blob := await(TJSObject, ReducirImagen(Archivo, 720));
+  except
+    Aviso('No se pudo leer esa imagen');
+    Exit;
+  end;
+  GBanBlob := Blob;
+  asm
+    Url = URL.createObjectURL(Blob);
+  end;
+  GBanPrev := Url;
+  VistaBanner;
+end;
+
+procedure QuitarFoto;
+begin
+  GBanBlob := nil;
+  GBanImg := '';
+  GBanPrev := '';
+  asm
+    var f = document.getElementById('ajBanFoto');
+    if (f) f.value = '';
+  end;
+  VistaBanner;
+end;
+
+// Id = 0: banner nuevo
+procedure AbrirBanner(Id: Integer);
+var
+  i: Integer;
+  C: TCartelAdm;
+  F1, F2, FB: string;
+begin
+  GBanEdit := 0;
+  GBanImg := '';
+  GBanBlob := nil;
+  GBanPrev := '';
+  F1 := C1_PROMO;
+  F2 := C2_PROMO;
+  FB := CB_PROMO;
+
+  i := IndiceBan(Id);
+  if i >= 0 then
+  begin
+    C := GBan[i];
+    GBanEdit := C.Id;
+    GBanImg := C.ImagenUrl;
+    El('ajBanModalTit').textContent := 'Editar banner';
+    PonerTexto('ajBanTag', C.Etiqueta);
+    PonerTexto('ajBanTit', C.Titulo);
+    PonerTexto('ajBanSub', C.Texto);
+    if C.Tipo = 'remesas' then
+    begin
+      F1 := C1_REM;
+      F2 := C2_REM;
+      FB := CB_REM;
+    end;
+    if C.Fondo1 <> '' then F1 := C.Fondo1;
+    if C.Fondo2 <> '' then F2 := C.Fondo2;
+    if C.Borde <> '' then FB := C.Borde;
+  end
+  else
+  begin
+    El('ajBanModalTit').textContent := 'Adicionar banner';
+    PonerTexto('ajBanTag', 'Promo');
+    PonerTexto('ajBanTit', '');
+    PonerTexto('ajBanSub', '');
+  end;
+  PonerTexto('ajBanC1', F1);
+  PonerTexto('ajBanC2', F2);
+  PonerTexto('ajBanC3', FB);
+  asm
+    var f = document.getElementById('ajBanFoto');
+    if (f) f.value = '';
+  end;
+  VistaBanner;
   Ver('ajBanModal', True);
 end;
 
@@ -571,41 +739,87 @@ end;
 procedure GuardarBanner;
 var
   C: TCartelAdm;
+  O: TJSObject;
   R: TResultadoAjuste;
-  k, Max: Integer;
+  Img: TResultadoImagen;
+  Tit, Sb, Url, Tag: string;
+  k, Max, Editando: Integer;
 begin
-  C := TCartelAdm.Create;
-  C.Etiqueta := Valor('ajBanTag');
-  C.Titulo := Trim(Valor('ajBanTit'));
-  C.Texto := Trim(Valor('ajBanSub'));
-  if C.Titulo = '' then
+  if GGuardandoBan then Exit;
+  Tit := Trim(Valor('ajBanTit'));
+  Sb := Trim(Valor('ajBanSub'));
+  Tag := Valor('ajBanTag');
+  if Tit = '' then
   begin
     Aviso('Escribe el título del banner');
     Exit;
   end;
-  // el de remesas usa el cartel NexoFamiliar y lleva a la pantalla de remesas
-  if C.Etiqueta = 'Remesas' then
+
+  GGuardandoBan := True;
+  Editando := GBanEdit;
+  Url := GBanImg;
+  if GBanBlob <> nil then
   begin
-    C.Tipo := 'remesas';
-    C.BotonTexto := 'Enviar remesa →';
-    C.Destino := '#/remesas';
+    Aviso('Subiendo foto...');
+    Img := await(TResultadoImagen, TAjustesService.SubirImagenBanner(GBanBlob));
+    if not Img.Ok then
+    begin
+      GGuardandoBan := False;
+      Aviso(Img.Error);
+      Exit;
+    end;
+    Url := Img.Url;
+  end;
+
+  if Editando > 0 then
+  begin
+    // al editar no se cambia el tipo, el botón ni el destino
+    O := TJSObject.new;
+    if Tag <> '' then O['etiqueta'] := Tag else O['etiqueta'] := null;
+    O['titulo'] := Tit;
+    if Sb <> '' then O['texto'] := Sb else O['texto'] := null;
+    if Url <> '' then O['imagen_url'] := Url else O['imagen_url'] := null;
+    O['color_fondo1'] := Valor('ajBanC1');
+    O['color_fondo2'] := Valor('ajBanC2');
+    O['color_borde'] := Valor('ajBanC3');
+    R := await(TResultadoAjuste, TAjustesService.CambiarCartel(Editando, O));
   end
   else
-    C.Tipo := 'promo';
-  Max := 0;
-  for k := 0 to High(GBan) do
-    if GBan[k].Orden > Max then Max := GBan[k].Orden;
-  C.Orden := Max + 1;
-  C.Activo := True;
+  begin
+    C := TCartelAdm.Create;
+    C.Etiqueta := Tag;
+    C.Titulo := Tit;
+    C.Texto := Sb;
+    C.ImagenUrl := Url;
+    C.Fondo1 := Valor('ajBanC1');
+    C.Fondo2 := Valor('ajBanC2');
+    C.Borde := Valor('ajBanC3');
+    // el de remesas usa el cartel NexoFamiliar y lleva a la pantalla de remesas
+    if Tag = 'Remesas' then
+    begin
+      C.Tipo := 'remesas';
+      C.BotonTexto := 'Enviar remesa →';
+      C.Destino := '#/remesas';
+    end
+    else
+      C.Tipo := 'promo';
+    Max := 0;
+    for k := 0 to High(GBan) do
+      if GBan[k].Orden > Max then Max := GBan[k].Orden;
+    C.Orden := Max + 1;
+    C.Activo := True;
+    R := await(TResultadoAjuste, TAjustesService.CrearCartel(C));
+  end;
 
-  R := await(TResultadoAjuste, TAjustesService.CrearCartel(C));
+  GGuardandoBan := False;
   if not R.Ok then
   begin
     Aviso(R.Error);
     Exit;
   end;
+  GBanBlob := nil;
   CerrarModales;
-  Aviso('Banner creado');
+  if Editando > 0 then Aviso('Banner actualizado') else Aviso('Banner creado');
   CargarBanners;
 end;
 
@@ -801,7 +1015,16 @@ begin
       Guardar('remesa_pct', Texto(V), 'Comisión guardada: ' + Texto(V) + '%');
   end
   // banners
-  else if Acc = 'banadd' then AbrirBanner
+    else if Acc = 'banadd' then AbrirBanner(0)
+  else if Acc = 'banedit' then AbrirBanner(IdDe(B))
+  else if Acc = 'banfoto' then
+  begin
+    asm
+      document.getElementById('ajBanFoto').click();
+    end;
+  end
+  else if Acc = 'banquitarfoto' then QuitarFoto
+  else if Acc = 'bancolordef' then ColoresPorDefecto
   else if Acc = 'banmov' then MoverBanner(IdDe(B), StrToIntDef(Val, 0))
   else if Acc = 'banvis' then AlternarBanner(IdDe(B))
   else if Acc = 'bandel' then BorrarBanner(IdDe(B))
@@ -827,7 +1050,7 @@ begin
   end;
 end;
 
-// 'input' solo actualiza la vista previa; 'change' (al soltar el campo) guarda en la BD
+// 'input' solo actualiza vistas previas; 'change' (al soltar el campo) guarda en la BD
 function AlEntrada(Event: TJSEvent): Boolean;
 var
   Id: string;
@@ -835,6 +1058,19 @@ var
 begin
   Result := True;
   Id := string(TJSElement(Event.target).id);
+
+  // modal del banner: vista previa en vivo
+  if (Id = 'ajBanC1') or (Id = 'ajBanC2') or (Id = 'ajBanC3') or (Id = 'ajBanTag')
+     or (Id = 'ajBanTit') or (Id = 'ajBanSub') then
+  begin
+    VistaBanner;
+    Exit;
+  end;
+  if Id = 'ajBanFoto' then
+  begin
+    if EsChange(Event) then ElegirFoto;
+    Exit;
+  end;
 
   if Id = 'ajPct' then
   begin

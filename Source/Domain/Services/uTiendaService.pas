@@ -20,6 +20,9 @@ type
     ImagenUrl: string;
     BotonTexto: string;        // '' = sin botón
     Destino: string;           // ruta de la app, ej. 'remesas'
+        Fondo1: string;            // colores del banner ('' = los de la app)
+    Fondo2: string;
+    Borde: string;
   end;
 
   TResultadoCarteles = class
@@ -132,9 +135,9 @@ begin
   Result := TResultadoCarteles.Create;
   Result.Segundos := 5;
 
-  R := await(TApiResponse, THttp.Send('GET',
-    '/rest/v1/carteles?select=id,tipo,etiqueta,titulo,texto,imagen_url,boton_texto,destino'
-    + '&activo=eq.true&order=orden.asc,id.asc', '', TSession.Token));
+   R := await(TApiResponse, THttp.Send('GET',
+    '/rest/v1/carteles?select=id,tipo,etiqueta,titulo,texto,imagen_url,boton_texto,destino,'
+    + 'color_fondo1,color_fondo2,color_borde&activo=eq.true&order=orden.asc,id.asc', '', TSession.Token));
   if not R.Ok then
   begin
     Result.Error := MsgError(R);
@@ -154,6 +157,10 @@ begin
     C.ImagenUrl := TextoJS(O['imagen_url']);
     C.BotonTexto := TextoJS(O['boton_texto']);
     C.Destino := TextoJS(O['destino']);
+        C.Destino := TextoJS(O['destino']);
+    C.Fondo1 := TextoJS(O['color_fondo1']);
+    C.Fondo2 := TextoJS(O['color_fondo2']);
+    C.Borde := TextoJS(O['color_borde']);
     Result.Items[i] := C;
   end;
   Result.Ok := True;

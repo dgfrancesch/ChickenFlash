@@ -275,6 +275,25 @@ begin
   end;
 end;
 
+// Aplica los colores del banner; si el fondo es claro, el texto pasa a oscuro
+procedure ColorearCartel(Hero: TJSElement; const F1, F2, Borde: string);
+begin
+  asm
+    if (Hero) {
+      if (F1 && F2) {
+        var lum = function (h) {
+          var m = /^#([0-9a-f]{6})$/i.exec(h);
+          if (!m) { return 0; }
+          var n = parseInt(m[1], 16);
+          return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+        };
+        Hero.style.background = 'linear-gradient(135deg,' + F1 + ',' + F2 + ')';
+        Hero.classList.toggle('tc-hero--claro', (lum(F1) + lum(F2)) / 2 > 0.6);
+      }
+      if (Borde) { Hero.style.borderColor = Borde; }
+    }
+  end;
+end;
 { lista de deseos: guardada en el equipo ('cf:tienda_deseos', se borra al cerrar sesión) }
 
 function EsDeseo(Id: Integer): Boolean;
@@ -821,6 +840,12 @@ begin
       El.removeAttribute('hidden');
     end;
     Por('ccTrack').appendChild(Slide);
+
+    if C.Tipo = 'remesas' then
+      Slide := Clonar('tplNexoT')
+    else
+      Slide := Clonar('tplCartelT');
+    ColorearCartel(Slide.querySelector('.tc-hero'), C.Fondo1, C.Fondo2, C.Borde);
 
     if Length(RC.Items) > 1 then
     begin
