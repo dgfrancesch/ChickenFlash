@@ -19,6 +19,12 @@
       "purpose": "any maskable"
     },
     {
+      "src": "Assets/icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any maskable"
+    },
+    {
       "src": "Assets/icon-256.png",
       "type": "image/png",
       "sizes": "256x256",
