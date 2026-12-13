@@ -36,6 +36,7 @@ type
     Stock: Double;
     Nota: string;
     Visible: Boolean;
+     VisibleTienda: Boolean;
     Costo: Double;
     CostoExtra: Double;
     Insumo: Double;
@@ -92,6 +93,7 @@ type
     Stock: Double;              // al crear: stock inicial
     StockDelta: Double;         // al editar: diferencia respecto al stock que se vio al abrir
     Visible: Boolean;
+     VisibleTienda: Boolean;
     FotoUrl: string;            // foto nueva ya lista ('' = no cambia)
     QuitarFoto: Boolean;        // al editar: dejar el producto sin foto
     Jabas: TPesos;              // pesos de las jabas (solo si TipoVenta = 'lb')
@@ -493,7 +495,7 @@ begin
   Result := TResultadoProductos.Create;
   R := await(TApiResponse, THttp.Send('GET',
     '/rest/v1/productos?select=id,seccion_id,nombre,tipo_venta,libras_por_paquete,'
-    + 'precio_cup,costo_cup,costo_extra_cup,insumo_cup,stock,nota,visible,foto_url'
+        + 'precio_cup,costo_cup,costo_extra_cup,insumo_cup,stock,nota,visible,foto_url,visible_tienda'
     + '&activo=eq.true&order=orden.asc,nombre.asc',
     '', Token));
   if not R.Ok then
@@ -520,6 +522,10 @@ begin
     P.Stock := NumeroJS(Obj['stock']);
     P.Nota := TextoJS(Obj['nota']);
     P.Visible := Boolean(Obj['visible']);
+    if isUndefined(Obj['visible_tienda']) then   // copia offline antigua
+      P.VisibleTienda := P.Visible
+    else
+      P.VisibleTienda := Boolean(Obj['visible_tienda']);
     P.FotoUrl := TextoJS(Obj['foto_url']);
     Result.Items[i] := P;
   end;
@@ -556,6 +562,7 @@ begin
   Q['insumo_cup'] := Redondear(P.Insumo, 2);
   Q['precio_cup'] := Redondear(P.Precio, 2);
   Q['visible'] := P.Visible;
+  Q['visible_tienda'] := P.VisibleTienda;
   if Trim(P.Nota) <> '' then
     Q['nota'] := Trim(P.Nota)
   else

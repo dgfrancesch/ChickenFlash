@@ -675,7 +675,7 @@ begin
               var resta = {};
               // productos nuevos o editados sin conexion
               var CAMPOS = ['seccion_id', 'nombre', 'tipo_venta', 'libras_por_paquete', 'costo_cup',
-                            'costo_extra_cup', 'insumo_cup', 'precio_cup', 'visible', 'nota', 'foto_url'];
+                            'costo_extra_cup', 'insumo_cup', 'precio_cup', 'visible', 'nota', 'foto_url','visible_tienda'];
               prods.forEach(function (x) {
                 var q = x.prod || {};
                 if (esPL) {

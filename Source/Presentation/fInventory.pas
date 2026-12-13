@@ -126,11 +126,15 @@ begin
   Insignias := '';
   if Seccion <> '' then
     Insignias := '<span class="badge">' + Esc(Seccion) + '</span>';
-  if not P.Visible then
+    if (not P.Visible) and (not P.VisibleTienda) then
   begin
-    ClaseItem := 'item is-hidden';
+    ClaseItem := 'item is-hidden';             // solo se atenúa si está oculto en los dos
     Insignias := Insignias + '<span class="badge off">Oculto</span>';
-  end;
+  end
+  else if not P.VisibleTienda then
+    Insignias := Insignias + '<span class="badge off">Oculto en tienda</span>'
+  else if not P.Visible then
+    Insignias := Insignias + '<span class="badge off">Oculto en vender</span>';
 
   ClaseStock := 'stock';
   if P.Stock <= 0 then
@@ -421,10 +425,10 @@ function TForm3.Coincide(P: TProducto): Boolean;
 begin
   Result := (FSeccionId = 0) or (P.SeccionId = FSeccionId);
   if not Result then Exit;
-  if FFiltroKpi = 'activos' then
-    Result := P.Visible
+    if FFiltroKpi = 'activos' then
+    Result := P.Visible or P.VisibleTienda
   else if FFiltroKpi = 'bajo' then
-    Result := P.Visible and TAjustes.StockBajo(P.Stock);
+    Result := (P.Visible or P.VisibleTienda) and TAjustes.StockBajo(P.Stock);
   if not Result then Exit;
   if FBusqueda <> '' then
     Result := Pos(FBusqueda, Normalizar(P.Nombre)) > 0;
@@ -563,7 +567,7 @@ begin
   Activos := 0;
   Bajos := 0;
   for i := 0 to High(FProductos) do
-    if FProductos[i].Visible then
+     if FProductos[i].Visible or FProductos[i].VisibleTienda then
     begin
       Inc(Activos);
       if TAjustes.StockBajo(FProductos[i].Stock) then

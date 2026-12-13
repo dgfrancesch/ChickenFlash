@@ -39,6 +39,8 @@ type
     edtAddNota: TWebEdit;
     btnAddFoto: TWebButton;
     btnAddVolver: TWebButton;
+    divJabaLista: TWebHTMLDiv;
+    btnAddTienda: TWebButton;
     procedure WebFormCreate(Sender: TObject);
     procedure btnAddCancelarClick(Sender: TObject);
     procedure btnAddVolverClick(Sender: TObject);
@@ -51,6 +53,7 @@ type
     procedure btnGuardarClick(Sender: TObject);
     procedure btnAddFotoClick(Sender: TObject);
     procedure btnAddQuitarFotoClick(Sender: TObject);
+    procedure btnAddTiendaClick(Sender: TObject);
   private
     FGuardando: Boolean;
     FSeccionId: Integer;
@@ -65,6 +68,8 @@ type
     FJabasListas: Boolean;  // False = no se pudieron cargar las jabas guardadas: no tocarlas
         FJabaIds: TEnteros;     // id de cada jaba de FJabas (0 = nueva, aún sin número)
     FStockOriginal: Double; // stock que se vio al abrir el producto (para mandar solo la diferencia)
+    FVisibleTienda: Boolean;                   // en private
+    procedure PonerVisibleTienda(Si: Boolean); // en private
     [async]
     procedure CargarParaEditar;
     procedure PonerVisible(Si: Boolean);
@@ -221,7 +226,8 @@ begin
   TShell.Activar('inventario');   // la barra inferior sigue marcando Inventario
   TShell.Actual := Self;
   FVisible := True;
-
+    FVisible := True;
+  FVisibleTienda := True;
   FEditId := TShell.EditarId;
   TShell.EditarId := 0;
   FJabasListas := (FEditId = 0);   // al crear no hay jabas guardadas que proteger
@@ -241,7 +247,7 @@ begin
   btnAddFoto.OnClick := btnAddFotoClick;
   btnAddCambiarFoto.OnClick := btnAddFotoClick;
   btnAddQuitarFoto.OnClick := btnAddQuitarFotoClick;
-
+   btnAddTienda.OnClick := btnAddTiendaClick;
   // los eventos se activan antes de nada, para que la pantalla responda siempre
   divAgregar.ElementHandle.addEventListener('click', @AlClicAgregar);
   divAgregar.ElementHandle.addEventListener('input', @AlEscribirAgregar);
@@ -290,6 +296,16 @@ begin
     btnAddVisible.ElementHandle.setAttribute('aria-checked', 'false');
 end;
 
+procedure TForm4.PonerVisibleTienda(Si: Boolean);
+begin
+  FVisibleTienda := Si;
+  PonerClase(btnAddTienda.ElementHandle, 'on', Si);
+  if Si then
+    btnAddTienda.ElementHandle.setAttribute('aria-checked', 'true')
+  else
+    btnAddTienda.ElementHandle.setAttribute('aria-checked', 'false');
+end;
+
 procedure TForm4.CargarParaEditar;
 var
   RP: TResultadoProductos;
@@ -330,6 +346,7 @@ begin
   PonerNum(edtAddStock.ElementHandle, P.Stock);
   FStockOriginal := P.Stock;                   // al guardar se manda solo la diferencia
   PonerVisible(P.Visible);
+    PonerVisibleTienda(P.VisibleTienda);
 
   FFotoUrl := P.FotoUrl;
   if P.FotoUrl <> '' then
@@ -555,6 +572,11 @@ begin
   MostrarVistaPrevia(False);
 end;
 
+procedure TForm4.btnAddTiendaClick(Sender: TObject);
+begin
+  PonerVisibleTienda(not FVisibleTienda);
+end;
+
 { ---------- eventos ---------- }
 
 procedure TForm4.btnUniLbClick(Sender: TObject);
@@ -614,6 +636,7 @@ begin
   P.Stock := Num(edtAddStock.ElementHandle);
   P.StockDelta := P.Stock - FStockOriginal;    // al editar solo se manda la diferencia
   P.Visible := FVisible;
+    P.VisibleTienda := FVisibleTienda;
   P.FotoUrl := '';
   P.QuitarFoto := FQuitarFoto;
   P.Jabas := FJabas;

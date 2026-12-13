@@ -446,4 +446,31 @@ object Form4: TForm4
     WidthStyle = ssAuto
     WidthPercent = 100.000000000000000000
   end
+  object divJabaLista: TWebHTMLDiv
+    Left = 202
+    Top = 60
+    Width = 96
+    Height = 25
+    ElementID = 'divJabaLista'
+    HeightStyle = ssAuto
+    WidthStyle = ssAuto
+    ChildOrder = 30
+    ElementPosition = epIgnore
+    ElementFont = efCSS
+    Role = ''
+  end
+  object btnAddTienda: TWebButton
+    Left = 303
+    Top = 150
+    Width = 96
+    Height = 25
+    ChildOrder = 33
+    ElementID = 'btnAddTienda'
+    ElementFont = efCSS
+    ElementPosition = epIgnore
+    HeightStyle = ssAuto
+    HeightPercent = 100.000000000000000000
+    WidthStyle = ssAuto
+    WidthPercent = 100.000000000000000000
+  end
 end
